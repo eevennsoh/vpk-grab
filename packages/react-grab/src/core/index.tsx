@@ -47,6 +47,7 @@ import { isNextProjectRuntime } from "../utils/is-next-project-runtime.js";
 import { createNoopApi } from "./noop-api.js";
 import { createEventListenerManager } from "./events.js";
 import { runCopyFlow, type CopyFlowResult } from "./copy.js";
+import { rememberAgentPreview } from "../utils/agent-sessions.js";
 import { capturePageRect } from "../utils/capture-page-rect.js";
 import { getScreenshotWritePermission } from "../utils/get-screenshot-write-permission.js";
 import { deliverPngBlob } from "../utils/deliver-png-blob.js";
@@ -296,6 +297,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
     return createNoopApi();
   }
   hasInited = true;
+  rememberAgentPreview();
 
   // Applied here - after the single-init guard - so a no-op init can never leave
   // the scope singleton pointing at a disposed/aliased container. Reset on
@@ -5088,6 +5090,15 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
                 isPromptMode={isPromptMode()}
                 onCopyScreenshotInstance={(instanceId) => copyLabelScreenshot(instanceId, true)}
                 onCopyElementInstance={handleCopyElementInstance}
+                prepareAgentGrab={async (instance, signal) => {
+                  if (!instance.copiedContent) throw new Error("Grab the element again");
+                  const image = await capturePageRect(
+                    getLabelCaptureRect(instance),
+                    { strokes: inspect.strokes(), texts: inspect.texts() },
+                    signal,
+                  );
+                  return { content: instance.copiedContent, image };
+                }}
                 onSubmitPromptInstance={handleSubmitPromptInstance}
                 shouldFocusInstancePrompt={
                   !store.isTouchMode && (shouldFocusPromptAfterEnter() || isToggleSession())

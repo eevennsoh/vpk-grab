@@ -23,7 +23,8 @@
     "url": "git+https://github.com/eevennsoh/vpk-grab.git"
   },
   "bin": {
-    "react-grab": "./bin/cli.js"
+    "react-grab": "./bin/cli.js",
+    "vpk-grab-listen": "./bin/listen.js"
   },
   "files": [
     "bin",

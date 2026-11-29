@@ -416,6 +416,7 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
             onCopyScreenshot={props.onCopyScreenshot}
             onCopyElement={props.onCopyElement}
             onSubmitPrompt={props.onSubmitPrompt}
+            prepareAgentGrab={props.prepareAgentGrab}
             shouldFocusPrompt={props.shouldFocusPrompt}
             isGrabActive={props.isGrabActive}
             onPromptFocusRelease={props.onPromptFocusRelease}

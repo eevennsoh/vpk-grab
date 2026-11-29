@@ -7,8 +7,16 @@ import {
   type Component,
   type JSX,
 } from "solid-js";
-import type { CompletionViewProps, PillPromptProps } from "../../types.js";
+import { AgentRecipient } from "./agent-recipient.js";
+import { IconChevron } from "../icons/icon-chevron.jsx";
 import {
+  deliverAgentGrab,
+  readAgentPairing,
+  saveAgentPairing,
+} from "../../utils/agent-sessions.js";
+import type { AgentSession, CompletionViewProps, PillPromptProps } from "../../types.js";
+import {
+  AGENT_GRAB_ID_BYTES,
   COMPLETION_DISMISS_ICON_SIZE_PX,
   COMPLETION_DISMISS_TOOLTIP_SHORTCUT,
   COMPLETION_MAX_WIDTH_PX,
@@ -138,7 +146,13 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
       event.preventDefault();
       if (event.shiftKey) return;
       const prompt = promptText().trim();
-      if (prompt) props.onSubmit(prompt);
+      if (prompt && !props.readOnly) {
+        const submitted = props.onSubmit(prompt);
+        if (submitted)
+          void submitted.then((didSend) => {
+            if (didSend && promptText().trim() === prompt) setPromptText("");
+          });
+      }
       return;
     }
     if (event.code === "Escape" && promptText()) {
@@ -159,7 +173,8 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
           textareaRef = element;
           props.textareaRef?.(element);
         }}
-        placeholder="Optional context"
+        placeholder={props.placeholder ?? "Optional context"}
+        readOnly={props.readOnly}
         class="min-w-0"
         value={promptText()}
         shouldFocusOnMount={props.shouldFocus}
@@ -184,6 +199,56 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
       action(event);
       if (promptTextareaRef?.isConnected) promptTextareaRef.focus({ preventScroll: true });
     };
+  const pairing = readAgentPairing();
+  const hint = props.onSubmitPrompt && typeof pairing === "string" ? pairing : undefined;
+  const [preferredId, setPreferredId] = createSignal(hint);
+  const [recipient, setRecipient] = createSignal(typeof pairing === "object" ? pairing : undefined);
+  const [choosing, setChoosing] = createSignal(Boolean(hint));
+  const [sending, setSending] = createSignal(false);
+  const [deliveryStatus, setDeliveryStatus] = createSignal("");
+  const capture = new AbortController();
+  onCleanup(() => capture.abort());
+  let pending: { sessionId: string; prompt: string; body: FormData } | undefined;
+  const choose = (session?: AgentSession) => {
+    if (pending?.sessionId !== session?.id) pending = undefined;
+    setPreferredId(undefined);
+    saveAgentPairing(session);
+    setRecipient(session);
+    setChoosing(false);
+    setDeliveryStatus("");
+    promptTextareaRef?.focus({ preventScroll: true });
+  };
+  const submitToAgent = async (prompt: string, session: AgentSession) => {
+    if (sending() || !props.prepareAgentGrab) return false;
+    setSending(true);
+    setDeliveryStatus("Sending…");
+    try {
+      if (!pending || pending.sessionId !== session.id || pending.prompt !== prompt) {
+        const grab = await props.prepareAgentGrab(capture.signal);
+        capture.signal.throwIfAborted();
+        const body = new FormData();
+        const bytes = crypto.getRandomValues(new Uint8Array(AGENT_GRAB_ID_BYTES));
+        body.set("id", Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(""));
+        body.set("prompt", prompt);
+        body.set("content", grab.content);
+        body.set("image", grab.image, "grab.png");
+        pending = { sessionId: session.id, prompt, body };
+      }
+      await deliverAgentGrab(session, pending.body);
+      pending = undefined;
+      setDeliveryStatus("Sent to " + session.label);
+      return true;
+    } catch (error) {
+      setDeliveryStatus(
+        error instanceof Error && error.message === "Image is too large to send"
+          ? error.message
+          : "Couldn’t send. Retry or choose a session.",
+      );
+      return false;
+    } finally {
+      setSending(false);
+    }
+  };
   const tooltipId = createUniqueId();
   let fadeTimeoutId: number | undefined;
   let dismissTimeoutId: number | undefined;
@@ -326,16 +391,40 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                 />
               )}
             </Show>
-            <span
-              class="text-[var(--rg-text-primary)] text-[13px] leading-4 font-sans font-medium h-fit tabular-nums overflow-hidden text-ellipsis whitespace-nowrap min-w-0"
-              textContent={displayStatusText()}
-            />
+            <Show
+              when={props.onSubmitPrompt && props.prepareAgentGrab}
+              fallback={
+                <span class="truncate text-[13px] text-[var(--rg-text-primary)]">
+                  {displayStatusText()}
+                </span>
+              }
+            >
+              <Button
+                variant="ghost"
+                data-react-grab-completion-action
+                disabled={sending()}
+                aria-label={recipient() ? "Change agent session" : "Connect to agent"}
+                aria-expanded={choosing()}
+                title={recipient()?.label ?? "Connect to agent"}
+                class="min-w-0 shrink! gap-0.5 text-[13px] leading-4 font-medium text-[var(--rg-text-primary)]"
+                on:click={() => setChoosing((open) => !open)}
+              >
+                <span class="truncate">{recipient()?.label ?? displayStatusText()}</span>
+                <IconChevron size={10} />
+              </Button>
+            </Show>
             <Show when={props.onSubmitPrompt}>
               {(onSubmitPrompt) => (
                 <PillPrompt
                   shouldFocus={props.shouldFocusPrompt}
                   isGrabActive={props.isGrabActive}
-                  onSubmit={onSubmitPrompt()}
+                  placeholder={recipient() ? "Message agent" : undefined}
+                  readOnly={sending()}
+                  onSubmit={(prompt) => {
+                    if (choosing()) return;
+                    const session = recipient();
+                    return session ? submitToAgent(prompt, session) : onSubmitPrompt()(prompt);
+                  }}
                   onFocusRelease={props.onPromptFocusRelease}
                   textareaRef={(element) => (promptTextareaRef = element)}
                 />
@@ -416,6 +505,14 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
               )}
             </Show>
           </div>
+          <Show when={choosing()}>
+            <AgentRecipient selected={recipient()} preferredId={preferredId()} onSelect={choose} />
+          </Show>
+          <Show when={deliveryStatus()}>
+            <span role="status" class="px-2 pb-1.5 text-[13px] text-[var(--rg-text-primary)]">
+              {deliveryStatus()}
+            </span>
+          </Show>
           <Show when={props.screenshotError}>
             {(screenshotError) => (
               <div

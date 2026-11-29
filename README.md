@@ -111,6 +111,21 @@ if (process.env.NODE_ENV === "development") {
 }
 ```
 
+## Send a grab to an agent
+
+Ask a local agent to **watch my grabs** and give it the preview URL. Its
+vpk-grab skill starts a listener for that conversation. Grab an element, open
+the **Copied** dropdown, choose the conversation, type a request and press
+Enter. The agent receives the source reference and an annotated PNG together.
+The tab remembers your choice across reloads. A paired preview link from the
+listener skips the initial choice.
+
+Each Claude Code, Cursor or Codex conversation that wants feedback runs its
+own listener in its worktree. Only sessions registered for the page's origin
+appear. The browser and listener run on the same machine. A development page
+with a strict Content Security Policy needs `http://127.0.0.1:*` in
+`connect-src` to reach the directory and the selected listener.
+
 ## For AI agents
 
 One skill, [`vpk-grab`](skills/vpk-grab/SKILL.md), covers everything an agent needs:

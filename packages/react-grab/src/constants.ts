@@ -639,6 +639,11 @@ export const COMBINED_IMAGE_COPIED_STATUS_TEXT = "Copied prompt & image";
 export const COMBINED_IMAGE_SAVED_STATUS_TEXT = "Copied prompt, saved image";
 // How long "Copied prompt" shows before the pill offers a fresh field.
 export const PROMPT_COPIED_FEEDBACK_MS = 1500;
+export const AGENT_DIRECTORY_URL = "http://127.0.0.1:47831/sessions";
+export const AGENT_SESSION_STORAGE_KEY = "vpk-grab.agent-session.v1";
+export const AGENT_REQUEST_TIMEOUT_MS = 15_000;
+export const AGENT_GRAB_ID_BYTES = 16;
+
 export const SCREENSHOT_MAX_EDGE_PX = 2000;
 export const SCREENSHOT_THUMBNAIL_SIZE_PX = 20;
 export const COMPLETION_MAX_WIDTH_PX = 280;

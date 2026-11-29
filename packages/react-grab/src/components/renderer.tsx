@@ -140,6 +140,10 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
                   }
                   return () => props.onCopyElementInstance?.(currentInstance.id);
                 })()}
+                prepareAgentGrab={(() => {
+                  const prepare = props.prepareAgentGrab;
+                  return prepare && ((signal: AbortSignal) => prepare(instance(), signal));
+                })()}
                 onSubmitPrompt={(() => {
                   const currentInstance = instance();
                   if (

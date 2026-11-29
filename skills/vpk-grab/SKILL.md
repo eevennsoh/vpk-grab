@@ -240,10 +240,48 @@ await window.__REACT_GRAB__.getStackContext(element); // component stack with lo
 Use this to find which file renders something you can see, instead of
 guessing from class names.
 
-## The hands-free loop
+## Sending a grab to this conversation
 
-Use this when the user wants their grabs handled as they make them ("watch my
-grabs"), not for a single pasted grab.
+When the user says “watch my grabs”, run the fork's listener in this conversation,
+from its project worktree on the machine running the browser. Use the actual
+preview URL and a short name that identifies this chat, such as “Codex · toolbar”.
+For a fork dependency install run:
+
+```bash
+pnpm exec vpk-grab-listen --origin http://localhost:5173 --name 'Codex · toolbar'
+```
+
+For a local checkout, run `node <checkout>/packages/react-grab/bin/listen.js`
+with the same arguments. For script-tag installs, use the matching GitHub
+release tarball as the package for `pnpm --package=<tarball-url> dlx vpk-grab-listen`.
+Both browser and listener must contain the session feature.
+
+Keep the listener in a managed background job or persistent shell. Read its
+startup output. The paired preview link is optional. In a tab the user already
+opened, they can grab an element, open the **Copied** dropdown and choose
+this conversation. Each listener registers only for the preview origin it was
+given. The worktree and short session ID distinguish similarly named chats.
+
+1. Run the printed `vpk-grab-listen --next <reader>` command in this chat
+   (use the same executable or Node script as above). Wait for its JSON result.
+   Keep the private reader address with this conversation.
+2. Open the PNG at `imagePath` with the agent's image reader. Read `prompt`
+   as the user's instruction and `content` as the element reference. Implement
+   the change in this worktree and verify it.
+3. Wait again with `--next <reader> --after <id>`, using the last handled
+   grab's ID. Grabs made while working wait in order. Retrying the same cursor
+   returns the same grab. Keep the listener alive throughout the loop.
+4. When asked to stop, terminate this chat's listener. Its pairing expires.
+   Other chats have independent listeners. PNGs live in a private temporary
+   directory on the browser machine.
+
+A listener does not wake a closed chat. Keep a tool call waiting while the
+conversation is watching. A host that continuously consumes standard output can
+instead pass `--stream` to receive one JSON line per grab. Use the clipboard
+loop below when the user explicitly
+asks to watch the clipboard, or is using an older release without a listener.
+
+## The clipboard loop
 
 `npx react-grab@latest pull` waits for new grabs and prints each as one line of
 JSON, starting a background clipboard watcher the first time. The watcher is
