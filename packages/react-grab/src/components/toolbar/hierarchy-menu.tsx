@@ -1,5 +1,5 @@
 import { For, Show, type Component } from "solid-js";
-import type { HierarchyState, DropdownAnchor } from "../../types.js";
+import type { HierarchyState, DropdownAnchor, Rect } from "../../types.js";
 import {
   HIERARCHY_INDENT_PX,
   HIERARCHY_MENU_MIN_WIDTH_PX,
@@ -12,6 +12,7 @@ import { AnchoredDropdownSurface } from "../ui/anchored-dropdown-surface.js";
 interface HierarchyMenuProps {
   position: DropdownAnchor | null;
   state?: HierarchyState;
+  avoidBounds?: Rect | null;
 }
 
 // Display-only tree of the current selection's DOM neighborhood. It is
@@ -33,6 +34,7 @@ export const HierarchyMenu: Component<HierarchyMenuProps> = (props) => {
   return (
     <AnchoredDropdownSurface
       position={props.position}
+      avoidBounds={props.avoidBounds}
       dataAttribute="data-react-grab-hierarchy-menu"
       interactive={false}
     >

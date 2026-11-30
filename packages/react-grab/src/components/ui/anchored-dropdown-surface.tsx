@@ -1,5 +1,5 @@
 import { onCleanup, onMount, Show, type Component, type JSX } from "solid-js";
-import type { DropdownAnchor, OverlayDismissSource } from "../../types.js";
+import type { DropdownAnchor, OverlayDismissSource, Rect } from "../../types.js";
 import { DROPDOWN_EDGE_TRANSFORM_ORIGIN, Z_INDEX_OVERLAY } from "../../constants.js";
 import { cn } from "../../utils/cn.js";
 import { suppressMenuEvent } from "../../utils/suppress-menu-event.js";
@@ -8,6 +8,7 @@ import { registerOverlayDismiss } from "../../utils/register-overlay-dismiss.js"
 
 interface AnchoredDropdownSurfaceProps {
   position: DropdownAnchor | null;
+  avoidBounds?: Rect | null;
   // Test/debug hook applied as a bare attribute on the positioned container.
   dataAttribute:
     | "data-react-grab-toolbar-menu"
@@ -35,6 +36,7 @@ export const AnchoredDropdownSurface: Component<AnchoredDropdownSurfaceProps> = 
   const dropdown = createAnchoredDropdown(
     () => containerRef,
     () => props.position,
+    () => props.avoidBounds,
   );
 
   onMount(() => {

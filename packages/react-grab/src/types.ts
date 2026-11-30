@@ -668,6 +668,7 @@ export interface PillPromptProps {
 }
 
 export interface SelectionLabelProps {
+  onBoundsChange?: (bounds: Rect | null) => void;
   tagName?: string;
   componentName?: string;
   elementsCount?: number;
