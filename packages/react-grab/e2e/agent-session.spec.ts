@@ -134,20 +134,53 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await reactGrab.hoverUntilSelected("[data-testid='todo-list'] li:first-child span");
     await page.mouse.down();
     await page.mouse.up();
-    await page.getByRole("button", { name: "Connect to agent" }).click();
-    await page.getByRole("button", { name: /Claude toolbar · toolbar/ }).click();
+    const trigger = page.getByRole("button", { name: "Connect to agent" });
+    const pill = page.locator("[data-react-grab-completion]").first();
+    const menu = page.getByRole("menu", { name: "Agent sessions" });
+    const initialPill = await pill.boundingBox();
+    await trigger.click();
+    const firstRecipient = page.getByRole("menuitemradio", { name: /Claude toolbar/ });
+    await expect(firstRecipient).toBeVisible();
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    expect(await pill.boundingBox()).toEqual(initialPill);
+    await expect
+      .poll(async () => {
+        const popover = await menu.boundingBox();
+        return Boolean(
+          popover &&
+          initialPill &&
+          (popover.y >= initialPill.y + initialPill.height ||
+            popover.y + popover.height <= initialPill.y),
+        );
+      })
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await trigger.press("ArrowDown");
+    await expect(firstRecipient).toBeVisible();
+    await page.keyboard.press("Home");
+    await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+    await page.getByPlaceholder("Optional context").click();
+    await expect(menu).toHaveCount(0);
+    await trigger.click();
+    await firstRecipient.click();
     await grab(secondTab);
     await expect(secondTab.getByRole("button", { name: "Change agent session" })).toContainText(
       third.name,
     );
+    const pairedPill = await pill.boundingBox();
     const [fromReader] = await Promise.all([
       first.next(),
       send(page, "Widen the toolbar"),
       send(secondTab, "Align the sidebar"),
     ]);
-    await expect(page.getByText("Sent to Claude toolbar", { exact: true })).toBeVisible();
-    await expect(secondTab.getByText("Sent to Cursor sidebar", { exact: true })).toBeVisible();
+    await expect(page.getByText("Request queued", { exact: true })).toBeVisible();
+    await expect(secondTab.getByText("Request queued", { exact: true })).toBeVisible();
     expect(first.records.map((record) => record.prompt)).toEqual(["Widen the toolbar"]);
+    await expect(pill).not.toContainText("Request queued");
+    await expect.poll(() => pill.boundingBox()).toEqual(pairedPill);
+    await expect(page.getByText("Request queued", { exact: true })).toHaveCount(0);
     expect(fromReader).toEqual(first.records[0]);
     expect(third.records.map((record) => record.prompt)).toEqual(["Align the sidebar"]);
     expect(second.records).toHaveLength(0);
@@ -183,7 +216,7 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await send(page, "Same request after a lost receipt");
     await expect(page.getByText(/Couldn’t send/)).toBeVisible();
     await page.getByPlaceholder("Message agent").press("Enter");
-    await expect(page.getByText("Sent to Claude toolbar", { exact: true })).toBeVisible();
+    await expect(page.getByText("Request queued", { exact: true })).toBeVisible();
     expect(first.records.map((record) => record.prompt)).toEqual([
       "Widen the toolbar",
       "Same request after a lost receipt",
@@ -198,9 +231,9 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await expect(page.getByPlaceholder("Message agent")).toHaveValue("Keep this draft");
     await ready(second.name);
     await page.getByRole("button", { name: "Change agent session" }).click();
-    await page.getByRole("button", { name: /Codex toolbar · toolbar/ }).click();
+    await page.getByRole("menuitemradio", { name: /Codex toolbar/ }).click();
     await page.getByPlaceholder("Message agent").press("Enter");
-    await expect(page.getByText("Sent to Codex toolbar", { exact: true })).toBeVisible();
+    await expect(page.getByText("Request queued", { exact: true })).toBeVisible();
     expect(second.records.map((record) => record.prompt)).toEqual(["Keep this draft"]);
     expect(third.records).toHaveLength(1);
   } finally {

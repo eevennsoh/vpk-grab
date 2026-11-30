@@ -24,6 +24,7 @@ import {
   COMPLETION_STATUS_ROW_HEIGHT_PX,
   COMPLETION_WITH_THUMBNAIL_MAX_WIDTH_PX,
   FEEDBACK_DURATION_MS,
+  PROMPT_COPIED_FEEDBACK_MS,
   FADE_DURATION_MS,
   SCREENSHOT_THUMBNAIL_SIZE_PX,
 } from "../../constants.js";
@@ -203,9 +204,24 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
   const hint = props.onSubmitPrompt && typeof pairing === "string" ? pairing : undefined;
   const [preferredId, setPreferredId] = createSignal(hint);
   const [recipient, setRecipient] = createSignal(typeof pairing === "object" ? pairing : undefined);
+  const recipientMenuId = createUniqueId();
+  const [recipientTrigger, setRecipientTrigger] = createSignal<HTMLButtonElement>();
   const [choosing, setChoosing] = createSignal(Boolean(hint));
+  const recipientAnchor = () => {
+    const trigger = recipientTrigger();
+    return choosing() && props.onSubmitPrompt && trigger && surfaceRef
+      ? { trigger, pill: surfaceRef }
+      : undefined;
+  };
   const [sending, setSending] = createSignal(false);
   const [deliveryStatus, setDeliveryStatus] = createSignal("");
+  const deliveryNoticeId = createUniqueId();
+  let deliveryNoticeTimeout: number | undefined;
+  const clearDeliveryNotice = () => {
+    window.clearTimeout(deliveryNoticeTimeout);
+    setDeliveryStatus("");
+  };
+  onCleanup(() => window.clearTimeout(deliveryNoticeTimeout));
   const capture = new AbortController();
   onCleanup(() => capture.abort());
   let pending: { sessionId: string; prompt: string; body: FormData } | undefined;
@@ -215,13 +231,13 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
     saveAgentPairing(session);
     setRecipient(session);
     setChoosing(false);
-    setDeliveryStatus("");
+    clearDeliveryNotice();
     promptTextareaRef?.focus({ preventScroll: true });
   };
   const submitToAgent = async (prompt: string, session: AgentSession) => {
     if (sending() || !props.prepareAgentGrab) return false;
+    clearDeliveryNotice();
     setSending(true);
-    setDeliveryStatus("Sending…");
     try {
       if (!pending || pending.sessionId !== session.id || pending.prompt !== prompt) {
         const grab = await props.prepareAgentGrab(capture.signal);
@@ -236,7 +252,10 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
       }
       await deliverAgentGrab(session, pending.body);
       pending = undefined;
-      setDeliveryStatus("Sent to " + session.label);
+      if (!capture.signal.aborted) {
+        setDeliveryStatus("Request queued");
+        deliveryNoticeTimeout = window.setTimeout(clearDeliveryNotice, PROMPT_COPIED_FEEDBACK_MS);
+      }
       return true;
     } catch (error) {
       setDeliveryStatus(
@@ -325,6 +344,7 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
         data-react-grab-completion
         role="status"
         aria-live="polite"
+        aria-busy={sending()}
         aria-atomic="true"
         class="shrink-0 flex flex-col justify-center items-end w-fit h-fit max-w-(--completion-max-width) has-placeholder-shown:max-w-(--available-width) transition-opacity duration-100 ease-out"
         style={{
@@ -404,9 +424,17 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                 data-react-grab-completion-action
                 disabled={sending()}
                 aria-label={recipient() ? "Change agent session" : "Connect to agent"}
+                ref={setRecipientTrigger}
+                aria-haspopup="menu"
+                aria-controls={choosing() ? recipientMenuId : undefined}
                 aria-expanded={choosing()}
-                title={recipient()?.label ?? "Connect to agent"}
                 class="min-w-0 shrink! gap-0.5 text-[13px] leading-4 font-medium text-[var(--rg-text-primary)]"
+                on:keydown={(event) => {
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setChoosing(true);
+                  }
+                }}
                 on:click={() => setChoosing((open) => !open)}
               >
                 <span class="truncate">{recipient()?.label ?? displayStatusText()}</span>
@@ -505,14 +533,7 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
               )}
             </Show>
           </div>
-          <Show when={choosing()}>
-            <AgentRecipient selected={recipient()} preferredId={preferredId()} onSelect={choose} />
-          </Show>
-          <Show when={deliveryStatus()}>
-            <span role="status" class="px-2 pb-1.5 text-[13px] text-[var(--rg-text-primary)]">
-              {deliveryStatus()}
-            </span>
-          </Show>
+
           <Show when={props.screenshotError}>
             {(screenshotError) => (
               <div
@@ -529,9 +550,35 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
           </Show>
         </Show>
       </Surface>
+      <Show when={recipientAnchor()}>
+        {(anchor) => (
+          <AgentRecipient
+            trigger={anchor().trigger}
+            pill={anchor().pill}
+            menuId={recipientMenuId}
+            selected={recipient()}
+            preferredId={preferredId()}
+            onSelect={choose}
+            onDismiss={(source) => {
+              setChoosing(false);
+              if (source === "keyboard") recipientTrigger()?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </Show>
+      <Tooltip
+        id={deliveryNoticeId}
+        visible={Boolean(deliveryStatus()) && !choosing() && !props.isDismissing}
+        position={props.tooltipPosition}
+        textContent={deliveryStatus()}
+        isStatus
+        shouldStayInViewport
+      />
       <Tooltip
         id={tooltipId}
-        visible={Boolean(tooltipContent()) && !props.isDismissing && !isFading()}
+        visible={
+          Boolean(tooltipContent()) && !deliveryStatus() && !props.isDismissing && !isFading()
+        }
         position={props.tooltipPosition}
         anchorRightPx={tooltipContent()?.rightOffsetPx}
         textContent={tooltipContent()?.label ?? ""}

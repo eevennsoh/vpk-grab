@@ -13,6 +13,7 @@ import {
 } from "solid-js";
 import { render } from "solid-js/web";
 import { createGrabStore } from "./store.js";
+import { trackDropdownPosition } from "../utils/track-dropdown-position.js";
 import { overlayDismiss } from "../utils/overlay-dismiss.js";
 import { getFocusedPillPrompt } from "../utils/get-focused-pill-prompt.js";
 import { createPointerPositionTracker } from "../utils/create-pointer-position-tracker.js";
@@ -865,7 +866,12 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         isPillDismissalShiftPress = false;
       }
       if (isPaused()) return false;
-      if (!copiedPill() || isEventFromOverlay(event, "data-react-grab-completion")) return false;
+      if (
+        !copiedPill() ||
+        isEventFromOverlay(event, "data-react-grab-completion") ||
+        isEventFromOverlay(event, "data-react-grab-agent-menu")
+      )
+        return false;
       const defaultActionId = currentToolbarState()?.defaultAction ?? DEFAULT_ACTION_ID;
       if (
         isActivated() &&
@@ -4845,26 +4851,6 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         x: toolbarRect.left + toolbarRect.width / 2,
         y: edge === "top" ? toolbarRect.bottom : toolbarRect.top,
         edge,
-      };
-    };
-
-    // Keep sibling dropdown tracking independent; sharing one RAF id breaks anchoring.
-    const trackDropdownPosition = (
-      getAnchor: () => DropdownAnchor | null,
-      setPosition: (anchor: DropdownAnchor) => void,
-    ): (() => void) => {
-      let frameId: number | null = null;
-      const updatePosition = () => {
-        const anchor = getAnchor();
-        if (anchor) setPosition(anchor);
-        frameId = nativeRequestAnimationFrame(updatePosition);
-      };
-      updatePosition();
-      return () => {
-        if (frameId !== null) {
-          nativeCancelAnimationFrame(frameId);
-          frameId = null;
-        }
       };
     };
 
