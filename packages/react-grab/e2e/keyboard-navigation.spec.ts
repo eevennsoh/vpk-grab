@@ -1,5 +1,12 @@
 import { expect, test, type ReactGrabPageObject } from "./fixtures.js";
-import { ATTRIBUTE_NAME } from "./constants.js";
+import {
+  ATTRIBUTE_NAME,
+  HIERARCHY_COLLISION_VIEWPORT_WIDTHS_PX,
+  HIERARCHY_COLLISION_VIEWPORT_HEIGHT_PX,
+  HIERARCHY_COLLISION_TARGET_BOTTOM_PX,
+  HIERARCHY_COLLISION_TARGET_HEIGHT_PX,
+  HIERARCHY_COLLISION_TARGET_WIDTH_PX,
+} from "./constants.js";
 
 const selectTodoListItem = async (reactGrab: ReactGrabPageObject, selector: string) => {
   await reactGrab.hoverUntilSelected(`${selector} span`);
@@ -108,6 +115,71 @@ test.describe("Keyboard Navigation", () => {
     await reactGrab.page.keyboard.press("ArrowDown");
     await expect.poll(isHierarchyMenuVisible, { timeout: 1000 }).toBe(true);
   });
+
+  for (const viewportWidth of HIERARCHY_COLLISION_VIEWPORT_WIDTHS_PX) {
+    test(`keeps the hierarchy clear of the selector label at ${viewportWidth}px`, async ({
+      reactGrab,
+    }) => {
+      await reactGrab.setViewportSize(viewportWidth, HIERARCHY_COLLISION_VIEWPORT_HEIGHT_PX);
+      await reactGrab.page.evaluate(
+        ({ bottom, height, width }) => {
+          const target = document.createElement("div");
+          target.dataset.testid = "hierarchy-collision-target";
+          Object.assign(target.style, {
+            position: "fixed",
+            left: "50%",
+            transform: "translateX(-50%)",
+            bottom: `${bottom}px`,
+            height: `${height}px`,
+            width: `${width}px`,
+          });
+          const child = document.createElement("span");
+          child.textContent = "Navigate this element";
+          target.append(child);
+          document.body.append(target);
+        },
+        {
+          bottom: HIERARCHY_COLLISION_TARGET_BOTTOM_PX,
+          height: HIERARCHY_COLLISION_TARGET_HEIGHT_PX,
+          width: HIERARCHY_COLLISION_TARGET_WIDTH_PX,
+        },
+      );
+      await reactGrab.activate();
+      await reactGrab.hoverUntilSelected("[data-testid='hierarchy-collision-target'] span");
+      await reactGrab.page.keyboard.press("ArrowUp");
+      const hierarchy = reactGrab.page.locator("[data-react-grab-hierarchy-menu]");
+      await expect(hierarchy).toBeVisible();
+      await expect
+        .poll(async () => {
+          const hierarchyBounds = await hierarchy.boundingBox();
+          const labelBounds = await reactGrab.getSelectionLabelBounds();
+          if (!hierarchyBounds || !labelBounds) return true;
+          const label = labelBounds.label;
+          const arrow = labelBounds.arrow;
+          const labelTop = Math.min(label.y, arrow?.y ?? label.y);
+          const labelBottom = Math.max(
+            label.y + label.height,
+            arrow ? arrow.y + arrow.height : label.y + label.height,
+          );
+          return (
+            hierarchyBounds.x < label.x + label.width &&
+            hierarchyBounds.x + hierarchyBounds.width > label.x &&
+            hierarchyBounds.y < labelBottom &&
+            hierarchyBounds.y + hierarchyBounds.height > labelTop
+          );
+        })
+        .toBe(false);
+      const hierarchyBounds = await hierarchy.boundingBox();
+      expect(hierarchyBounds).not.toBeNull();
+      if (!hierarchyBounds) return;
+      expect(hierarchyBounds.x).toBeGreaterThanOrEqual(0);
+      expect(hierarchyBounds.y).toBeGreaterThanOrEqual(0);
+      expect(hierarchyBounds.x + hierarchyBounds.width).toBeLessThanOrEqual(viewportWidth);
+      expect(hierarchyBounds.y + hierarchyBounds.height).toBeLessThanOrEqual(
+        HIERARCHY_COLLISION_VIEWPORT_HEIGHT_PX,
+      );
+    });
+  }
 
   test("should maintain activation during keyboard navigation", async ({ reactGrab }) => {
     await reactGrab.activate();

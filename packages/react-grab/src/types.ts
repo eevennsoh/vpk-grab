@@ -490,6 +490,7 @@ export interface ReactGrabRendererProps {
   isPromptMode?: boolean;
   onCopyScreenshotInstance?: (instanceId: string) => void;
   onCopyElementInstance?: (instanceId: string) => void;
+  prepareAgentGrab?: (instance: SelectionLabelInstance, signal: AbortSignal) => Promise<AgentGrab>;
   onSubmitPromptInstance?: (instanceId: string, prompt: string) => void;
   shouldFocusInstancePrompt?: boolean;
   onInstancePromptFocusRelease?: () => void;
@@ -610,6 +611,18 @@ export interface ErrorViewProps {
   onRetry?: () => void;
 }
 
+export interface AgentSession {
+  id: string;
+  label: string;
+  worktree: string;
+  port: number;
+}
+
+export interface AgentGrab {
+  content: string;
+  image: Blob;
+}
+
 export interface CompletionViewProps {
   statusText: string;
   availableWidth: number;
@@ -622,6 +635,7 @@ export interface CompletionViewProps {
   onCopyScreenshot?: () => void;
   onCopyElement?: () => void;
   onSubmitPrompt?: (prompt: string) => void;
+  prepareAgentGrab?: (signal: AbortSignal) => Promise<AgentGrab>;
   shouldFocusPrompt?: boolean;
   isGrabActive?: boolean;
   onPromptFocusRelease?: () => void;
@@ -644,14 +658,17 @@ export interface PromptTextareaProps {
 }
 
 export interface PillPromptProps {
+  placeholder?: string;
+  readOnly?: boolean;
   shouldFocus?: boolean;
   isGrabActive?: boolean;
-  onSubmit: (prompt: string) => void;
+  onSubmit: (prompt: string) => void | Promise<boolean>;
   onFocusRelease?: () => void;
   textareaRef?: (element: HTMLTextAreaElement) => void;
 }
 
 export interface SelectionLabelProps {
+  onBoundsChange?: (bounds: Rect | null) => void;
   tagName?: string;
   componentName?: string;
   elementsCount?: number;
@@ -685,6 +702,7 @@ export interface SelectionLabelProps {
   screenshotError?: string;
   isLabelInstance?: boolean;
   onSubmitPrompt?: (prompt: string) => void;
+  prepareAgentGrab?: (signal: AbortSignal) => Promise<AgentGrab>;
   shouldFocusPrompt?: boolean;
   isGrabActive?: boolean;
   isDimmed?: boolean;

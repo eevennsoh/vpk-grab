@@ -21,6 +21,7 @@ const wasTooltipRecentlyVisible = () => {
 interface TooltipProps {
   id: string;
   visible: boolean;
+  isStatus?: boolean;
   position: "top" | "bottom" | "left" | "right";
   textContent: string;
   shortcut?: string;
@@ -49,7 +50,7 @@ export const Tooltip: Component<TooltipProps> = (props) => {
         if (isVisible) {
           // Reopening within the grace period skips the delay and the fade so
           // moving between adjacent buttons reads as one continuous tooltip.
-          if (wasTooltipRecentlyVisible()) {
+          if (props.isStatus || wasTooltipRecentlyVisible()) {
             setShouldAnimate(false);
             setDelayedVisible(true);
           } else {
@@ -59,7 +60,7 @@ export const Tooltip: Component<TooltipProps> = (props) => {
             }, TOOLTIP_DELAY_MS);
           }
         } else {
-          if (delayedVisible()) {
+          if (delayedVisible() && !props.isStatus) {
             lastCloseTimestamp = Date.now();
           }
           setDelayedVisible(false);
@@ -113,7 +114,7 @@ export const Tooltip: Component<TooltipProps> = (props) => {
     if (delayTimeoutId !== undefined) {
       clearTimeout(delayTimeoutId);
     }
-    if (delayedVisible()) {
+    if (delayedVisible() && !props.isStatus) {
       lastCloseTimestamp = Date.now();
     }
   });
@@ -148,7 +149,7 @@ export const Tooltip: Component<TooltipProps> = (props) => {
       <div
         ref={tooltipRef}
         id={props.id}
-        role="tooltip"
+        role={props.isStatus ? "status" : "tooltip"}
         data-react-grab-tooltip
         class={cn(
           "absolute flex items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-sans font-medium leading-4 pointer-events-none",

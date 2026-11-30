@@ -1,5 +1,5 @@
-import { createMemo, For, Show, type Component } from "solid-js";
-import type { ReactGrabRendererProps } from "../types.js";
+import { createMemo, createSignal, For, Show, type Component } from "solid-js";
+import type { ReactGrabRendererProps, Rect } from "../types.js";
 import { DEFAULT_ACTION_ID } from "../constants.js";
 import { hasLabelCompletionActions } from "../utils/has-label-completion-actions.js";
 import { formatElementSize } from "../utils/format-element-size.js";
@@ -19,6 +19,7 @@ import { SpecsPanel } from "./inspect/specs-panel.js";
 import { ChangesMenu } from "./toolbar/changes-menu.js";
 
 export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
+  const [selectionLabelBounds, setSelectionLabelBounds] = createSignal<Rect | null>(null);
   // With a measure target the element's own spacing gives way to the
   // distances between the two; a target with no box to measure falls back.
   const redlines = createMemo(() => {
@@ -140,6 +141,10 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
                   }
                   return () => props.onCopyElementInstance?.(currentInstance.id);
                 })()}
+                prepareAgentGrab={(() => {
+                  const prepare = props.prepareAgentGrab;
+                  return prepare && ((signal: AbortSignal) => prepare(instance(), signal));
+                })()}
                 onSubmitPrompt={(() => {
                   const currentInstance = instance();
                   if (
@@ -196,6 +201,7 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
       </Show>
       <Show when={isSelectionLabelShown()}>
         <SelectionLabel
+          onBoundsChange={props.hierarchyMenuPosition ? setSelectionLabelBounds : undefined}
           tagName={props.selectionTagName}
           componentName={props.selectionComponentName}
           sizeText={selectionSizeText()}
@@ -288,7 +294,11 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
           />
         )}
       </Show>
-      <HierarchyMenu position={props.hierarchyMenuPosition ?? null} state={props.hierarchyState} />
+      <HierarchyMenu
+        position={props.hierarchyMenuPosition ?? null}
+        state={props.hierarchyState}
+        avoidBounds={selectionLabelBounds()}
+      />
     </>
   );
 };

@@ -1,5 +1,5 @@
 import { onCleanup, onMount, Show, type Component, type JSX } from "solid-js";
-import type { DropdownAnchor } from "../../types.js";
+import type { DropdownAnchor, OverlayDismissSource, Rect } from "../../types.js";
 import { DROPDOWN_EDGE_TRANSFORM_ORIGIN, Z_INDEX_OVERLAY } from "../../constants.js";
 import { cn } from "../../utils/cn.js";
 import { suppressMenuEvent } from "../../utils/suppress-menu-event.js";
@@ -8,13 +8,16 @@ import { registerOverlayDismiss } from "../../utils/register-overlay-dismiss.js"
 
 interface AnchoredDropdownSurfaceProps {
   position: DropdownAnchor | null;
+  avoidBounds?: Rect | null;
   // Test/debug hook applied as a bare attribute on the positioned container.
   dataAttribute:
     | "data-react-grab-toolbar-menu"
     | "data-react-grab-hierarchy-menu"
-    | "data-react-grab-changes-menu";
+    | "data-react-grab-changes-menu"
+    | "data-react-grab-agent-menu";
   // When provided, the surface dismisses on outside click / Escape.
-  onDismiss?: () => void;
+  onDismiss?: (source: OverlayDismissSource) => void;
+  trigger?: HTMLElement;
   // When false the surface is display-only (pointer-events: none): it never
   // captures clicks, so page selection works through it. Defaults to true.
   interactive?: boolean;
@@ -33,6 +36,7 @@ export const AnchoredDropdownSurface: Component<AnchoredDropdownSurfaceProps> = 
   const dropdown = createAnchoredDropdown(
     () => containerRef,
     () => props.position,
+    () => props.avoidBounds,
   );
 
   onMount(() => {
@@ -41,6 +45,12 @@ export const AnchoredDropdownSurface: Component<AnchoredDropdownSurfaceProps> = 
       ? registerOverlayDismiss({
           isOpen: () => Boolean(props.position),
           onDismiss: props.onDismiss,
+          shouldIgnorePointerEvent: props.trigger
+            ? (event) =>
+                event
+                  .composedPath()
+                  .some((target) => target === containerRef || target === props.trigger)
+            : undefined,
         })
       : undefined;
 

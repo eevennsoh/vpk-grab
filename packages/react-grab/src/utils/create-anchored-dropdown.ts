@@ -1,5 +1,5 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
-import type { DropdownAnchor } from "../types.js";
+import type { DropdownAnchor, Rect } from "../types.js";
 import {
   DROPDOWN_ANCHOR_GAP_PX,
   DROPDOWN_ANIMATION_DURATION_MS,
@@ -23,6 +23,7 @@ interface AnchoredDropdownResult {
 export const createAnchoredDropdown = (
   containerRef: () => HTMLDivElement | undefined,
   anchorAccessor: Accessor<DropdownAnchor | null>,
+  avoidBoundsAccessor?: Accessor<Rect | null | undefined>,
 ): AnchoredDropdownResult => {
   const [measuredWidth, setMeasuredWidth] = createSignal(0);
   const [measuredHeight, setMeasuredHeight] = createSignal(0);
@@ -132,6 +133,7 @@ export const createAnchoredDropdown = (
       anchorGapPx: DROPDOWN_ANCHOR_GAP_PX,
       viewportPaddingPx: DROPDOWN_VIEWPORT_PADDING_PX,
       offscreenPosition: DROPDOWN_OFFSCREEN_POSITION,
+      avoidBounds: avoidBoundsAccessor?.(),
     });
     if (position.left !== DROPDOWN_OFFSCREEN_POSITION.left) {
       return position;

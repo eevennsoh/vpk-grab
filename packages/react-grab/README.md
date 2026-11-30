@@ -45,7 +45,7 @@ The pill also has an **Optional context** field for a quick follow-up. When Grab
 
 ## Install
 
-Install it for development only. Releases are listed at [github.com/eevennsoh/vpk-grab/releases](https://github.com/eevennsoh/vpk-grab/releases); the examples use `v0.2.0-vpk.24`.
+Install it for development only. Releases are listed at [github.com/eevennsoh/vpk-grab/releases](https://github.com/eevennsoh/vpk-grab/releases); the examples use `v0.2.0-vpk.25`.
 
 ### Let your agent do it
 
@@ -61,7 +61,7 @@ Works in any React app, and is the right choice for Next.js because the script m
 
 ```html
 <script
-  src="https://cdn.jsdelivr.net/gh/eevennsoh/vpk-grab@v0.2.0-vpk.24/dist/vpk-grab.global.js"
+  src="https://cdn.jsdelivr.net/gh/eevennsoh/vpk-grab@v0.2.0-vpk.25/dist/vpk-grab.global.js"
   crossorigin="anonymous"
 ></script>
 ```
@@ -77,7 +77,7 @@ export default function RootLayout({ children }) {
       <head>
         {process.env.NODE_ENV === "development" && (
           <Script
-            src="https://cdn.jsdelivr.net/gh/eevennsoh/vpk-grab@v0.2.0-vpk.24/dist/vpk-grab.global.js"
+            src="https://cdn.jsdelivr.net/gh/eevennsoh/vpk-grab@v0.2.0-vpk.25/dist/vpk-grab.global.js"
             crossOrigin="anonymous"
             strategy="beforeInteractive"
           />
@@ -94,7 +94,7 @@ export default function RootLayout({ children }) {
 For Vite, webpack and other bundled apps. This also replaces an existing `react-grab` dependency in place.
 
 ```bash
-npm install --save-dev https://github.com/eevennsoh/vpk-grab/releases/download/v0.2.0-vpk.24/react-grab-0.2.0-vpk.24.tgz
+npm install --save-dev https://github.com/eevennsoh/vpk-grab/releases/download/v0.2.0-vpk.25/react-grab-0.2.0-vpk.25.tgz
 ```
 
 Then load it at the top of the entry file:
@@ -110,6 +110,26 @@ if (process.env.NODE_ENV === "development") {
   import("react-grab");
 }
 ```
+
+## Send a grab to an agent
+
+Ask a local agent to **watch my grabs** and give it the preview URL. Its
+vpk-grab skill starts a listener for that conversation. Grab an element, open
+the **Copied** dropdown, choose the conversation, type a request and press
+Enter. The agent receives the source reference and an annotated PNG together.
+A Codex listener started with `--codex-bin codex` uses the native thread queue
+to wake the originating open conversation. This requires a Codex executable
+with `queue` support. Pull-only sessions process grabs while the agent is watching.
+The default is **Copy to clipboard only**. Selecting a session remembers it in
+that tab across reloads. The menu updates automatically. When the selected
+session disconnects, grabs return to the clipboard. A listener’s preview link
+lists its session first so you can select it.
+
+Each Claude Code, Cursor or Codex conversation that wants feedback runs its
+own listener in its worktree. Only sessions registered for the page's origin
+appear. The browser and listener run on the same machine. A development page
+with a strict Content Security Policy needs `http://127.0.0.1:*` in
+`connect-src` to reach the directory and the selected listener.
 
 ## For AI agents
 

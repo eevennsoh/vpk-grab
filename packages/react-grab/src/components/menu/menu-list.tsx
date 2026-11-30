@@ -6,6 +6,8 @@ interface MenuListProps {
   ref?: (element: HTMLDivElement) => void;
   class?: string;
   label?: string;
+  id?: string;
+  style?: JSX.CSSProperties;
   children: JSX.Element;
 }
 
@@ -18,7 +20,9 @@ export const MenuList: Component<MenuListProps> = (props) => {
         store.setHighlightContainer(element);
         props.ref?.(element);
       }}
+      id={props.id}
       role="menu"
+      style={props.style}
       aria-orientation="vertical"
       aria-label={props.label}
       aria-activedescendant={store.keyboardNavigation ? store.activeDescendantId() : undefined}

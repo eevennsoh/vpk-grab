@@ -288,6 +288,27 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
   const arrowPosition = () => positionComputation().computedArrowPosition ?? "bottom";
   const hadValidBounds = () => positionComputation().hadValidBounds;
 
+  createEffect(() => {
+    const onBoundsChange = props.onBoundsChange;
+    if (!onBoundsChange) return;
+    onCleanup(() => onBoundsChange(null));
+    const position = positionComputation().position;
+    const labelWidth = measuredWidth();
+    const labelHeight = measuredHeight();
+    const labelLeft = position.left - labelWidth / 2 + position.edgeOffsetX;
+    const arrowHeight = props.hideArrow ? 0 : getArrowSize(panelWidth());
+    onBoundsChange(
+      hadValidBounds() && props.visible !== false
+        ? {
+            left: labelLeft,
+            top: position.top - (arrowPosition() === "bottom" ? arrowHeight : 0),
+            right: labelLeft + labelWidth,
+            bottom: position.top + labelHeight + (arrowPosition() === "top" ? arrowHeight : 0),
+          }
+        : null,
+    );
+  });
+
   // Away from the selection when that side has room, so a pill tooltip covers
   // neither the pill nor the element it labels; otherwise the roomier side, so
   // the Tooltip's viewport containment overlaps as little of the pill as it can.
@@ -416,6 +437,7 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
             onCopyScreenshot={props.onCopyScreenshot}
             onCopyElement={props.onCopyElement}
             onSubmitPrompt={props.onSubmitPrompt}
+            prepareAgentGrab={props.prepareAgentGrab}
             shouldFocusPrompt={props.shouldFocusPrompt}
             isGrabActive={props.isGrabActive}
             onPromptFocusRelease={props.onPromptFocusRelease}

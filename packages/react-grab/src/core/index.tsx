@@ -13,6 +13,7 @@ import {
 } from "solid-js";
 import { render } from "solid-js/web";
 import { createGrabStore } from "./store.js";
+import { trackDropdownPosition } from "../utils/track-dropdown-position.js";
 import { overlayDismiss } from "../utils/overlay-dismiss.js";
 import { getFocusedPillPrompt } from "../utils/get-focused-pill-prompt.js";
 import { createPointerPositionTracker } from "../utils/create-pointer-position-tracker.js";
@@ -47,6 +48,7 @@ import { isNextProjectRuntime } from "../utils/is-next-project-runtime.js";
 import { createNoopApi } from "./noop-api.js";
 import { createEventListenerManager } from "./events.js";
 import { runCopyFlow, type CopyFlowResult } from "./copy.js";
+import { rememberAgentPreview } from "../utils/agent-sessions.js";
 import { capturePageRect } from "../utils/capture-page-rect.js";
 import { getScreenshotWritePermission } from "../utils/get-screenshot-write-permission.js";
 import { deliverPngBlob } from "../utils/deliver-png-blob.js";
@@ -296,6 +298,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
     return createNoopApi();
   }
   hasInited = true;
+  rememberAgentPreview();
 
   // Applied here - after the single-init guard - so a no-op init can never leave
   // the scope singleton pointing at a disposed/aliased container. Reset on
@@ -863,7 +866,12 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         isPillDismissalShiftPress = false;
       }
       if (isPaused()) return false;
-      if (!copiedPill() || isEventFromOverlay(event, "data-react-grab-completion")) return false;
+      if (
+        !copiedPill() ||
+        isEventFromOverlay(event, "data-react-grab-completion") ||
+        isEventFromOverlay(event, "data-react-grab-agent-menu")
+      )
+        return false;
       const defaultActionId = currentToolbarState()?.defaultAction ?? DEFAULT_ACTION_ID;
       if (
         isActivated() &&
@@ -4846,26 +4854,6 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       };
     };
 
-    // Keep sibling dropdown tracking independent; sharing one RAF id breaks anchoring.
-    const trackDropdownPosition = (
-      getAnchor: () => DropdownAnchor | null,
-      setPosition: (anchor: DropdownAnchor) => void,
-    ): (() => void) => {
-      let frameId: number | null = null;
-      const updatePosition = () => {
-        const anchor = getAnchor();
-        if (anchor) setPosition(anchor);
-        frameId = nativeRequestAnimationFrame(updatePosition);
-      };
-      updatePosition();
-      return () => {
-        if (frameId !== null) {
-          nativeCancelAnimationFrame(frameId);
-          frameId = null;
-        }
-      };
-    };
-
     // Keep the hierarchy dropdown anchored to the toolbar while there is an
     // element being selected; Solid tears the tracker down when the source
     // clears or the root disposes.
@@ -5088,6 +5076,15 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
                 isPromptMode={isPromptMode()}
                 onCopyScreenshotInstance={(instanceId) => copyLabelScreenshot(instanceId, true)}
                 onCopyElementInstance={handleCopyElementInstance}
+                prepareAgentGrab={async (instance, signal) => {
+                  if (!instance.copiedContent) throw new Error("Grab the element again");
+                  const image = await capturePageRect(
+                    getLabelCaptureRect(instance),
+                    { strokes: inspect.strokes(), texts: inspect.texts() },
+                    signal,
+                  );
+                  return { content: instance.copiedContent, image };
+                }}
                 onSubmitPromptInstance={handleSubmitPromptInstance}
                 shouldFocusInstancePrompt={
                   !store.isTouchMode && (shouldFocusPromptAfterEnter() || isToggleSession())
