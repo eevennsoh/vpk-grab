@@ -30,7 +30,7 @@ const TodoItem = ({ todo }: { todo: Todo }) => {
 
 const TodoList = () => {
   const todos: Todo[] = [
-    { id: 1, title: "Buy groceries" },
+    { id: 1, title: "Buy candy" },
     { id: 2, title: "Walk the dog" },
     { id: 3, title: "Read a book" },
     { id: 4, title: "Write code" },

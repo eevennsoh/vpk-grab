@@ -411,7 +411,7 @@ test.describe("Enter copies first", () => {
       await expect.poll(() => getCopyEventCount(page)).toBe(1);
       await expect(page.locator(pillPromptSelector)).toBeFocused();
       const reference = await reactGrab.getClipboardContent();
-      expect(reference).toContain("Buy groceries");
+      expect(reference).toContain("Buy candy");
       expect(reference).toContain("Walk the dog");
     } finally {
       await page.keyboard.up("Shift");
@@ -454,7 +454,7 @@ test.describe("Enter copies first", () => {
 
     await expect.poll(() => getCopyEventCount(page)).toBe(1);
     const reference = await reactGrab.getClipboardContent();
-    expect(reference).toContain("Buy groceries");
+    expect(reference).toContain("Buy candy");
     expect(reference).toContain("Walk the dog");
     await expect(page.locator(pillPromptSelector)).toBeFocused();
     expect(await reactGrab.isPromptModeActive()).toBe(false);

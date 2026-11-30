@@ -420,7 +420,7 @@ test.describe("Copied pill prompt", () => {
     await reactGrab.activate();
     const clickWrites = await clickCopy(reactGrab, page, FIRST_TODO_SELECTOR);
 
-    expect(clickWrites["text/plain"]).toContain("Buy groceries");
+    expect(clickWrites["text/plain"]).toContain("Buy candy");
     await page.waitForTimeout(NO_SECOND_COPY_WAIT_MS);
     expect(await getCopyEventCount(page)).toBe(1);
     await expect.poll(() => reactGrab.getClipboardContent()).toBe(clickWrites["text/plain"]);
@@ -443,7 +443,7 @@ test.describe("Copied pill prompt", () => {
       for (const key of ["ArrowUp", "ArrowRight", "Tab", "Shift+Tab", "Enter"]) {
         await page.keyboard.press(key);
         await expect(page.locator("[data-react-grab-hierarchy-menu]")).toHaveCount(0);
-        expect(await getSelectionTargetText(page)).toBe("Buy groceries");
+        expect(await getSelectionTargetText(page)).toBe("Buy candy");
       }
       expect(await getCopyEventCount(page)).toBe(1);
       await expect(getPillPrompt(reactGrab)).toHaveValue("");
@@ -787,7 +787,7 @@ test.describe("Copied pill prompt", () => {
     expect(lowerPill.hasPrompt).toBe(true);
 
     const pillPromptWrites = await submitPillPrompt(reactGrab, page, PROMPT_TEXT);
-    expect(pillPromptWrites["text/plain"]).toContain("Buy groceries");
+    expect(pillPromptWrites["text/plain"]).toContain("Buy candy");
     expect(pillPromptWrites["text/plain"]).toContain("Walk the dog");
     await getCompletion(reactGrab).first().locator(DISMISS_BUTTON_SELECTOR).click();
     await expect(getCompletion(reactGrab)).toHaveCount(0);
@@ -997,7 +997,7 @@ test.describe("Copied pill prompt", () => {
     await page.keyboard.down("Alt");
     await page.keyboard.press("x");
     await reactGrab.hoverElement(TODO_HEADING_SELECTOR);
-    await expect.poll(() => getSelectionTargetText(page)).toBe("Buy groceries");
+    await expect.poll(() => getSelectionTargetText(page)).toBe("Buy candy");
     await expect(page.locator(MEASURE_TARGET_SELECTOR)).toHaveCount(0);
     await page.keyboard.up("Alt");
 

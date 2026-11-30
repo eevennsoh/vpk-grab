@@ -277,7 +277,7 @@ test.describe("Copy Feedback Behavior", () => {
         await expect.poll(() => reactGrab.isOverlayVisible()).toBe(true);
         await reactGrab.hoverUntilTargetSelected("li:first-child span");
         await reactGrab.clickElement("li:first-child span");
-        await expect.poll(() => reactGrab.getClipboardContent()).toContain("Buy groceries");
+        await expect.poll(() => reactGrab.getClipboardContent()).toContain("Buy candy");
         await reactGrab.page.getByRole("button", { name: "Dismiss", exact: true }).click();
         await reactGrab.clickElement("li:nth-child(2) span");
         await expect.poll(() => reactGrab.getClipboardContent()).toContain("Walk the dog");
