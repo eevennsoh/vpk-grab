@@ -268,9 +268,11 @@ with `--codex-bin <executable>` to forward incoming grabs. Pass `--after <id>`
 when some grabs have already been handled. Keep the forwarding command running.
 
 Keep the listener in a managed background job or persistent shell. Read its
-startup output. The paired preview link is optional. In a tab the user already
-opened, they can grab an element, open the **Copied** dropdown and choose
-this conversation. Each listener registers only for the preview origin it was
+startup output. The preview link suggests this conversation first. Grabs
+default to **Copy to clipboard only** until the user chooses a conversation
+in the **Copied** dropdown. The tab remembers that choice across reloads.
+The list updates automatically. Stopping the selected listener returns the
+tab to clipboard-only mode. Each listener registers only for the preview origin it was
 given. The worktree and short session ID distinguish similarly named chats.
 
 For a pull-only client, keep the agent turn active throughout the following loop.

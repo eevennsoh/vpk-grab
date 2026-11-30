@@ -199,7 +199,7 @@ if (values.next) {
       .end(JSON.stringify({ id: grabId }));
   });
   preview.searchParams.set("vpk-grab-session", id);
-  process.stderr.write("Paired preview: " + preview.href + "\n");
+  process.stderr.write("Preview link: " + preview.href + "\n");
   if (enqueueInCodex) process.stderr.write("Routing grabs to the originating Codex thread.\n");
   else
     process.stderr.write(

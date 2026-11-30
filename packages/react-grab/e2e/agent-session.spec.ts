@@ -34,7 +34,7 @@ const startListener = (name: string, origin: string, cwd: string) => {
   let preview = "";
   createInterface({ input: child.stderr }).on("line", (line) => {
     if (line.startsWith("Wait for a grab: ")) reader = line.split(" ").at(-1) ?? "";
-    if (line.startsWith("Paired preview: ")) preview = line.slice("Paired preview: ".length);
+    if (line.startsWith("Preview link: ")) preview = line.slice("Preview link: ".length);
   });
   const next = async (after?: string) => {
     const args = [listener, "--next", reader];
@@ -134,13 +134,28 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await reactGrab.hoverUntilSelected("[data-testid='todo-list'] li:first-child span");
     await page.mouse.down();
     await page.mouse.up();
-    const trigger = page.getByRole("button", { name: "Connect to agent" });
+    const trigger = page.getByRole("button", { name: "Grab destination: Clipboard only" });
     const pill = page.locator("[data-react-grab-completion]").first();
-    const menu = page.getByRole("menu", { name: "Agent sessions" });
+    const menu = page.getByRole("menu", { name: "Grab destination" });
+    const toolbarIcon = page.getByRole("button", { name: "Collapse toolbar" }).locator("svg");
+    const destinationIcon = trigger.locator("svg");
+    const iconGeometry = (icon: typeof toolbarIcon) =>
+      icon.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          width: style.width,
+          height: style.height,
+          path: element.querySelector("path")?.getAttribute("d"),
+          color: style.color,
+        };
+      });
+    expect(await iconGeometry(destinationIcon)).toEqual(await iconGeometry(toolbarIcon));
     const initialPill = await pill.boundingBox();
     await trigger.click();
     const firstRecipient = page.getByRole("menuitemradio", { name: /Claude toolbar/ });
     await expect(firstRecipient).toBeVisible();
+    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard only" })).toBeChecked();
+    await expect(menu.getByText("Refresh", { exact: true })).toHaveCount(0);
     await expect(menu).toBeInViewport({ ratio: 1 });
     expect(await pill.boundingBox()).toEqual(initialPill);
     await expect
@@ -166,7 +181,15 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await trigger.click();
     await firstRecipient.click();
     await grab(secondTab);
-    await expect(secondTab.getByRole("button", { name: "Change agent session" })).toContainText(
+    await expect(secondTab.getByPlaceholder("Optional context")).toBeVisible();
+    const linkedTrigger = secondTab.getByRole("button", {
+      name: "Grab destination: Clipboard only",
+    });
+    await linkedTrigger.click();
+    const linkedMenu = secondTab.getByRole("menu", { name: "Grab destination" });
+    await expect(linkedMenu.getByRole("menuitemradio").nth(1)).toContainText(third.name);
+    await linkedMenu.getByRole("menuitemradio", { name: /Cursor sidebar/ }).click();
+    await expect(secondTab.getByRole("button", { name: /^Grab destination:/ })).toContainText(
       third.name,
     );
     const pairedPill = await pill.boundingBox();
@@ -223,19 +246,71 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     ]);
 
     expect(await first.next(first.records[0].id)).toEqual(first.records[1]);
+    await page.getByPlaceholder("Message agent").fill("Keep this draft");
     const stopped = once(first.child, "exit");
     first.child.kill();
     await stopped;
-    await send(page, "Keep this draft");
-    await expect(page.getByText(/Couldn’t send/)).toBeVisible();
-    await expect(page.getByPlaceholder("Message agent")).toHaveValue("Keep this draft");
+    await expect(page.getByPlaceholder("Optional context")).toHaveValue("Keep this draft");
     await ready(second.name);
-    await page.getByRole("button", { name: "Change agent session" }).click();
+    await page.getByRole("button", { name: /^Grab destination:/ }).click();
+    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard only" })).toBeChecked();
     await page.getByRole("menuitemradio", { name: /Codex toolbar/ }).click();
     await page.getByPlaceholder("Message agent").press("Enter");
     await expect(page.getByText("Request queued", { exact: true })).toBeVisible();
     expect(second.records.map((record) => record.prompt)).toEqual(["Keep this draft"]);
     expect(third.records).toHaveLength(1);
+
+    await secondTab.getByRole("button", { name: /^Grab destination:/ }).click();
+    await linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard only" }).click();
+    await secondTab.reload();
+    await grab(secondTab);
+    await expect(linkedTrigger).toBeVisible();
+    await linkedTrigger.click();
+    const offline = once(third.child, "exit");
+    third.child.kill();
+    await offline;
+    await expect(linkedMenu.getByRole("menuitemradio", { name: /Cursor sidebar/ })).toHaveCount(0);
+    await expect(linkedMenu.getByRole("menuitemradio", { name: /Codex toolbar/ })).toBeVisible();
+    await expect(
+      linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard only" }),
+    ).toBeChecked();
+    await secondTab.keyboard.press("Escape");
+    await linkedTrigger.click();
+    await expect(linkedMenu.getByRole("menuitemradio", { name: /Codex toolbar/ })).toBeVisible();
+    await expect(
+      linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard only" }),
+    ).toBeChecked();
+    await secondTab.keyboard.press("Escape");
+    await secondTab.bringToFront();
+    const clipboardPrompt = secondTab.getByPlaceholder("Optional context");
+    await clipboardPrompt.fill("Clipboard only test");
+    await clipboardPrompt.press("Enter");
+    await expect
+      .poll(() => secondTab.evaluate(() => navigator.clipboard.readText()))
+      .toContain("Clipboard only test");
+    expect(second.records).toHaveLength(1);
+    expect(third.records).toHaveLength(1);
+
+    // Registration can briefly disappear while the directory changes hosts.
+    await page.bringToFront();
+    await page.route(AGENT_DIRECTORY_URL, (route) => route.abort());
+    await page.waitForResponse(
+      (response) =>
+        response.request().method() === "OPTIONS" &&
+        response.url().endsWith("/" + second.records[0].sessionId) &&
+        response.status() === 204,
+    );
+    await expect(page.getByPlaceholder("Message agent")).toBeVisible();
+    const lastOffline = once(second.child, "exit");
+    second.child.kill();
+    await lastOffline;
+    await expect(trigger).toBeVisible();
+    await page.reload();
+    await grab(page);
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    await expect(menu.getByText("No agent sessions available")).toBeVisible();
+    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard only" })).toBeChecked();
   } finally {
     await Promise.all(
       sessions.map(async ({ child, records }) => {

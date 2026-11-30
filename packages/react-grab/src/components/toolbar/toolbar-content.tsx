@@ -1,7 +1,7 @@
 import { createEffect, createSignal, on, onCleanup, type Component, type JSX } from "solid-js";
 import { cn } from "../../utils/cn.js";
 import { isHorizontalEdge } from "../../utils/toolbar-position.js";
-import { IconChevron } from "../icons/icon-chevron.jsx";
+import { DisclosureChevron } from "../icons/icon-chevron.jsx";
 import {
   PAUSED_CONTENT_ENTER_DELAY_MS,
   PAUSED_CROSSFADE_DURATION_MS,
@@ -216,13 +216,7 @@ export const ToolbarContent: Component<ToolbarContentProps> = (props) => {
         onPointerCancel={props.onCollapsePointerLeave}
       >
         <span class="flex" style={pausedFadeStyle()}>
-          <IconChevron
-            size={18}
-            class={cn(
-              "text-[var(--rg-text-secondary)] group-hover:text-[var(--rg-text-primary)] transition-[transform,color] duration-150 ease-drawer -m-0.5",
-              chevronRotation(),
-            )}
-          />
+          <DisclosureChevron class={cn("-m-0.5", chevronRotation())} />
         </span>
       </button>
       <div

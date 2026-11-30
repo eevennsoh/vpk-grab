@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import {
   AGENT_DIRECTORY_URL,
   AGENT_REQUEST_TIMEOUT_MS,
@@ -7,7 +8,7 @@ import type { AgentSession } from "../types.js";
 
 const isSessionId = (value: unknown): value is string =>
   typeof value === "string" && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(value);
-let tabPairing: AgentSession | string | undefined;
+const [tabPairing, setTabPairing] = createSignal<AgentSession | string>();
 
 const isSession = (value: unknown): value is AgentSession =>
   typeof value === "object" &&
@@ -24,17 +25,18 @@ const isSession = (value: unknown): value is AgentSession =>
   value.port > 0 &&
   value.port <= 65535;
 
-export const readAgentPairing = (): AgentSession | string | undefined => {
-  if (tabPairing) return tabPairing;
-  try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(AGENT_SESSION_STORAGE_KEY) ?? "null");
-    if (isSession(value) || isSessionId(value)) return value;
-  } catch {}
-  return undefined;
+export const selectedAgentSession = () => {
+  const pairing = tabPairing();
+  return typeof pairing === "object" ? pairing : undefined;
+};
+
+export const suggestedAgentSessionId = () => {
+  const pairing = tabPairing();
+  return typeof pairing === "string" ? pairing : undefined;
 };
 
 export const saveAgentPairing = (session: AgentSession | string | undefined) => {
-  tabPairing = session;
+  setTabPairing(session);
   try {
     if (session) sessionStorage.setItem(AGENT_SESSION_STORAGE_KEY, JSON.stringify(session));
     else sessionStorage.removeItem(AGENT_SESSION_STORAGE_KEY);
@@ -42,9 +44,13 @@ export const saveAgentPairing = (session: AgentSession | string | undefined) => 
 };
 
 export const rememberAgentPreview = () => {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(AGENT_SESSION_STORAGE_KEY) ?? "null");
+    setTabPairing(isSession(value) || isSessionId(value) ? value : undefined);
+  } catch {}
   const hint = new URLSearchParams(window.location?.search).get("vpk-grab-session");
   if (!isSessionId(hint)) return;
-  saveAgentPairing(hint);
+  if (!selectedAgentSession()) saveAgentPairing(hint);
   const url = new URL(window.location.href);
   url.searchParams.delete("vpk-grab-session");
   try {
@@ -63,8 +69,25 @@ export const listAgentSessions = async (signal: AbortSignal): Promise<AgentSessi
   return value;
 };
 
+const agentSessionUrl = (session: AgentSession) => `http://127.0.0.1:${session.port}/${session.id}`;
+
+export const isAgentSessionAvailable = async (session: AgentSession, signal: AbortSignal) => {
+  try {
+    const response = await fetch(agentSessionUrl(session), {
+      method: "OPTIONS",
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(AGENT_REQUEST_TIMEOUT_MS)]),
+    });
+    return response.status === 204;
+  } catch {
+    return false;
+  }
+};
+
 export const deliverAgentGrab = async (session: AgentSession, grab: FormData) => {
-  const response = await fetch(`http://127.0.0.1:${session.port}/${session.id}`, {
+  const response = await fetch(agentSessionUrl(session), {
     method: "POST",
     body: grab,
     credentials: "omit",

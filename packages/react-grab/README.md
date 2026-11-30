@@ -120,8 +120,10 @@ Enter. The agent receives the source reference and an annotated PNG together.
 A Codex listener started with `--codex-bin codex` uses the native thread queue
 to wake the originating open conversation. This requires a Codex executable
 with `queue` support. Pull-only sessions process grabs while the agent is watching.
-The tab remembers your choice across reloads. A paired preview link from the
-listener skips the initial choice.
+The default is **Copy to clipboard only**. Selecting a session remembers it in
+that tab across reloads. The menu updates automatically. When the selected
+session disconnects, grabs return to the clipboard. A listener’s preview link
+lists its session first so you can select it.
 
 Each Claude Code, Cursor or Codex conversation that wants feedback runs its
 own listener in its worktree. Only sessions registered for the page's origin

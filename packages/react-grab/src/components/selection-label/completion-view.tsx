@@ -8,12 +8,14 @@ import {
   type JSX,
 } from "solid-js";
 import { AgentRecipient } from "./agent-recipient.js";
-import { IconChevron } from "../icons/icon-chevron.jsx";
+import { DisclosureChevron } from "../icons/icon-chevron.jsx";
 import {
   deliverAgentGrab,
-  readAgentPairing,
+  selectedAgentSession,
+  suggestedAgentSessionId,
   saveAgentPairing,
 } from "../../utils/agent-sessions.js";
+import { createAgentSessionDirectory } from "../../utils/create-agent-session-directory.js";
 import type { AgentSession, CompletionViewProps, PillPromptProps } from "../../types.js";
 import {
   AGENT_GRAB_ID_BYTES,
@@ -200,13 +202,9 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
       action(event);
       if (promptTextareaRef?.isConnected) promptTextareaRef.focus({ preventScroll: true });
     };
-  const pairing = readAgentPairing();
-  const hint = props.onSubmitPrompt && typeof pairing === "string" ? pairing : undefined;
-  const [preferredId, setPreferredId] = createSignal(hint);
-  const [recipient, setRecipient] = createSignal(typeof pairing === "object" ? pairing : undefined);
   const recipientMenuId = createUniqueId();
   const [recipientTrigger, setRecipientTrigger] = createSignal<HTMLButtonElement>();
-  const [choosing, setChoosing] = createSignal(Boolean(hint));
+  const [choosing, setChoosing] = createSignal(false);
   const recipientAnchor = () => {
     const trigger = recipientTrigger();
     return choosing() && props.onSubmitPrompt && trigger && surfaceRef
@@ -225,11 +223,20 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
   const capture = new AbortController();
   onCleanup(() => capture.abort());
   let pending: { sessionId: string; prompt: string; body: FormData } | undefined;
+  const directory = createAgentSessionDirectory(
+    () =>
+      Boolean(
+        props.onSubmitPrompt && props.prepareAgentGrab && (choosing() || selectedAgentSession()),
+      ),
+    () => {
+      pending = undefined;
+      saveAgentPairing(undefined);
+      clearDeliveryNotice();
+    },
+  );
   const choose = (session?: AgentSession) => {
     if (pending?.sessionId !== session?.id) pending = undefined;
-    setPreferredId(undefined);
     saveAgentPairing(session);
-    setRecipient(session);
     setChoosing(false);
     clearDeliveryNotice();
     promptTextareaRef?.focus({ preventScroll: true });
@@ -249,6 +256,10 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
         body.set("content", grab.content);
         body.set("image", grab.image, "grab.png");
         pending = { sessionId: session.id, prompt, body };
+      }
+      if (selectedAgentSession()?.id !== session.id) {
+        pending = undefined;
+        return false;
       }
       await deliverAgentGrab(session, pending.body);
       pending = undefined;
@@ -423,12 +434,12 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                 variant="ghost"
                 data-react-grab-completion-action
                 disabled={sending()}
-                aria-label={recipient() ? "Change agent session" : "Connect to agent"}
+                aria-label={`Grab destination: ${selectedAgentSession()?.label ?? "Clipboard only"}`}
                 ref={setRecipientTrigger}
                 aria-haspopup="menu"
                 aria-controls={choosing() ? recipientMenuId : undefined}
                 aria-expanded={choosing()}
-                class="min-w-0 shrink! gap-0.5 text-[13px] leading-4 font-medium text-[var(--rg-text-primary)]"
+                class="group min-w-0 shrink! gap-0.5 text-[13px] leading-4 font-medium text-[var(--rg-text-primary)]"
                 on:keydown={(event) => {
                   if (event.key === "ArrowDown") {
                     event.preventDefault();
@@ -437,8 +448,8 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                 }}
                 on:click={() => setChoosing((open) => !open)}
               >
-                <span class="truncate">{recipient()?.label ?? displayStatusText()}</span>
-                <IconChevron size={10} />
+                <span class="truncate">{selectedAgentSession()?.label ?? displayStatusText()}</span>
+                <DisclosureChevron class={choosing() ? "rotate-180" : undefined} />
               </Button>
             </Show>
             <Show when={props.onSubmitPrompt}>
@@ -446,11 +457,11 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                 <PillPrompt
                   shouldFocus={props.shouldFocusPrompt}
                   isGrabActive={props.isGrabActive}
-                  placeholder={recipient() ? "Message agent" : undefined}
+                  placeholder={selectedAgentSession() ? "Message agent" : undefined}
                   readOnly={sending()}
                   onSubmit={(prompt) => {
                     if (choosing()) return;
-                    const session = recipient();
+                    const session = selectedAgentSession();
                     return session ? submitToAgent(prompt, session) : onSubmitPrompt()(prompt);
                   }}
                   onFocusRelease={props.onPromptFocusRelease}
@@ -556,8 +567,10 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
             trigger={anchor().trigger}
             pill={anchor().pill}
             menuId={recipientMenuId}
-            selected={recipient()}
-            preferredId={preferredId()}
+            selected={selectedAgentSession()}
+            sessions={directory.sessions}
+            loading={directory.loading()}
+            preferredId={suggestedAgentSessionId()}
             onSelect={choose}
             onDismiss={(source) => {
               setChoosing(false);

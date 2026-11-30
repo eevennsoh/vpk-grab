@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, Show, type Component } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onMount, Show, type Component } from "solid-js";
 import { Portal } from "solid-js/web";
 import {
   AGENT_MENU_MAX_HEIGHT_PX,
@@ -6,7 +6,6 @@ import {
   DROPDOWN_ANCHOR_GAP_PX,
   DROPDOWN_VIEWPORT_PADDING_PX,
 } from "../../constants.js";
-import { listAgentSessions } from "../../utils/agent-sessions.js";
 import { getVisualViewport } from "../../utils/get-visual-viewport.js";
 import { REACT_GRAB_ATTRIBUTE_NAME } from "../../utils/react-grab-attribute-name.js";
 import { trackDropdownPosition } from "../../utils/track-dropdown-position.js";
@@ -20,43 +19,26 @@ interface AgentRecipientProps {
   pill: HTMLDivElement;
   menuId: string;
   selected?: AgentSession;
+  sessions: readonly AgentSession[];
+  loading: boolean;
   preferredId?: string;
   onSelect: (session?: AgentSession) => void;
   onDismiss: (source: OverlayDismissSource) => void;
 }
 
 export const AgentRecipient: Component<AgentRecipientProps> = (props) => {
-  const [sessions, setSessions] = createSignal<AgentSession[]>([]);
-  const [message, setMessage] = createSignal("Finding sessions…");
-  const [loading, setLoading] = createSignal(false);
+  const orderedSessions = createMemo(() => {
+    const suggested = props.sessions.find((session) => session.id === props.preferredId);
+    return suggested && suggested !== props.sessions[0]
+      ? [suggested, ...props.sessions.filter((session) => session !== suggested)]
+      : props.sessions;
+  });
   const [mount, setMount] = createSignal<HTMLElement>();
   const [anchor, setAnchor] = createSignal<DropdownAnchor | null>(null);
   const [width, setWidth] = createSignal(AGENT_MENU_WIDTH_PX);
   const [maxHeight, setMaxHeight] = createSignal(AGENT_MENU_MAX_HEIGHT_PX);
   const menu = createMenuStore({ keyboardNavigation: true, requirePointerMove: true });
   let list: HTMLDivElement | undefined;
-  const controller = new AbortController();
-  onCleanup(() => controller.abort());
-  const refresh = async () => {
-    setLoading(true);
-    try {
-      const found = await listAgentSessions(controller.signal);
-      if (controller.signal.aborted) return;
-      setSessions(found);
-      setMessage(found.length ? "" : "No sessions listening for this preview.");
-      if (props.preferredId) {
-        const linked = found.find((session) => session.id === props.preferredId);
-        if (linked) props.onSelect(linked);
-        else setMessage("The linked session is offline. Refresh or choose another.");
-      } else if (!props.selected && found.length === 1) props.onSelect(found[0]);
-    } catch {
-      setSessions([]);
-      setMessage("Start a grab listener in your agent, then refresh.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   let lastPanelHeight = 0;
   const getAnchor = (): DropdownAnchor | null => {
     const viewport = getVisualViewport();
@@ -118,7 +100,6 @@ export const AgentRecipient: Component<AgentRecipientProps> = (props) => {
     if (!root) return;
     setMount(root);
     onCleanup(trackDropdownPosition(getAnchor, setAnchor));
-    void refresh();
   });
 
   return (
@@ -143,7 +124,7 @@ export const AgentRecipient: Component<AgentRecipientProps> = (props) => {
                 <Menu.Provider store={menu}>
                   <Menu.List
                     id={props.menuId}
-                    label="Agent sessions"
+                    label="Grab destination"
                     class="overflow-y-auto overscroll-contain py-1"
                     ref={(element) => {
                       list = element;
@@ -153,57 +134,63 @@ export const AgentRecipient: Component<AgentRecipientProps> = (props) => {
                     }}
                     style={{ "max-height": `${maxHeight()}px` }}
                   >
-                    <Show when={message()}>
-                      <div
-                        role="status"
-                        class="px-3 py-1.5 text-xs leading-4 text-[var(--rg-text-secondary)]"
-                      >
-                        {message()}
-                      </div>
-                    </Show>
-                    <For each={sessions()}>
-                      {(session) => (
-                        <Menu.Item
-                          value={session.id}
-                          role="menuitemradio"
-                          checked={session.id === props.selected?.id}
-                          class="gap-2 px-3 py-1.5"
-                          onSelect={() => props.onSelect(session)}
-                        >
-                          <span class="flex min-w-0 flex-col items-start">
-                            <Menu.Label
-                              class="max-w-full truncate text-[var(--rg-text-primary)]"
-                              textContent={session.label}
-                            />
-                            <span class="max-w-full truncate text-[11px] leading-4 text-[var(--rg-text-secondary)]">
-                              {session.worktree} · {session.id.slice(0, 6)}
-                            </span>
-                          </span>
-                          <Show when={session.id === props.selected?.id}>
-                            <IconCheck size={14} class="shrink-0 text-[var(--rg-text-primary)]" />
-                          </Show>
-                        </Menu.Item>
-                      )}
-                    </For>
-                    <hr class="mx-2 my-1 border-0 border-t border-[var(--rg-border-subtle)]" />
-                    <Menu.Item
-                      value="refresh"
-                      disabled={loading()}
-                      class="px-3"
-                      onSelect={() => void refresh()}
-                    >
-                      <Menu.Label textContent="Refresh" class="text-[var(--rg-text-primary)]" />
-                    </Menu.Item>
                     <Menu.Item
                       value="clipboard"
-                      class="px-3"
+                      role="menuitemradio"
+                      checked={!props.selected}
+                      class="gap-2 px-3 py-1.5"
                       onSelect={() => props.onSelect(undefined)}
                     >
                       <Menu.Label
-                        textContent="Use clipboard"
+                        textContent="Copy to clipboard only"
                         class="text-[var(--rg-text-primary)]"
                       />
+                      <Show when={!props.selected}>
+                        <IconCheck size={14} class="shrink-0 text-[var(--rg-text-primary)]" />
+                      </Show>
                     </Menu.Item>
+                    <hr class="mx-2 my-1 border-0 border-t border-[var(--rg-border-subtle)]" />
+                    <Show
+                      when={props.sessions.length}
+                      fallback={
+                        <div
+                          role="status"
+                          class="px-3 py-1.5 text-xs leading-4 text-[var(--rg-text-secondary)]"
+                        >
+                          {props.loading
+                            ? "Looking for agent sessions…"
+                            : "No agent sessions available"}
+                        </div>
+                      }
+                    >
+                      <div class="px-3 pt-1 pb-0.5 text-[11px] leading-4 text-[var(--rg-text-secondary)]">
+                        Send to agent
+                      </div>
+                      <For each={orderedSessions()}>
+                        {(session) => (
+                          <Menu.Item
+                            value={session.id}
+                            role="menuitemradio"
+                            checked={session.id === props.selected?.id}
+                            class="gap-2 px-3 py-1.5"
+                            onSelect={() => props.onSelect(session)}
+                          >
+                            <span class="flex min-w-0 flex-col items-start">
+                              <Menu.Label
+                                class="max-w-full truncate text-[var(--rg-text-primary)]"
+                                textContent={session.label}
+                              />
+                              <span class="max-w-full truncate text-[11px] leading-4 text-[var(--rg-text-secondary)]">
+                                {session.worktree} · {session.id.slice(0, 6)}
+                              </span>
+                            </span>
+                            <Show when={session.id === props.selected?.id}>
+                              <IconCheck size={14} class="shrink-0 text-[var(--rg-text-primary)]" />
+                            </Show>
+                          </Menu.Item>
+                        )}
+                      </For>
+                    </Show>
                   </Menu.List>
                 </Menu.Provider>
               </div>
