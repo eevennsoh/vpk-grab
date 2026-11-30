@@ -56,7 +56,7 @@ const grab = async (page: Page) => {
   await page.mouse.move(x, y);
   await expect
     .poll(() => page.evaluate(() => window.__REACT_GRAB__?.getState().targetElement?.textContent))
-    .toBe("Buy candy");
+    .toBe("Buy groceries");
   await page.mouse.click(x, y);
   await expect(page.getByPlaceholder(/Optional context|Message agent/)).toBeVisible();
 };
