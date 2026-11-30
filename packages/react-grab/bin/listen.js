@@ -4,8 +4,10 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
+import { connectCodexQueue } from "./session/codex.js";
 import { advertise } from "./session/discovery.js";
 import { LONG_POLL_MS, LOOPBACK, MAX_GRAB_BYTES, PNG_SIGNATURE } from "./session/constants.js";
 import { allowOrigin, readBody, serve } from "./session/http.js";
@@ -13,6 +15,7 @@ import { allowOrigin, readBody, serve } from "./session/http.js";
 const { values } = parseArgs({
   options: {
     stream: { type: "boolean" },
+    "codex-bin": { type: "string" },
     next: { type: "string" },
     after: { type: "string" },
     origin: { type: "string" },
@@ -20,6 +23,10 @@ const { values } = parseArgs({
     help: { type: "boolean", short: "h" },
   },
 });
+const enqueueInCodex =
+  values["codex-bin"] && !values.help
+    ? await connectCodexQueue(values["codex-bin"], process.env.CODEX_THREAD_ID)
+    : undefined;
 if (values.next) {
   const pairing = /^(\d{1,5})\/([\da-f-]{36})$/.exec(values.next);
   if (!pairing) throw new Error("Pass the private reader address printed by your listener");
@@ -32,13 +39,26 @@ if (values.next) {
     });
     if (response.status === 204) continue;
     if (!response.ok) throw new Error("Unknown listener or grab cursor (" + response.status + ")");
-    process.stdout.write(await response.text());
-    break;
+    const line = await response.text();
+    if (!enqueueInCodex) {
+      process.stdout.write(line);
+      break;
+    }
+    const record = JSON.parse(line);
+    try {
+      await enqueueInCodex(record);
+    } catch {
+      process.stderr.write("Codex did not accept grab " + record.id + ". Retrying.\n");
+      await delay(LONG_POLL_MS);
+      continue;
+    }
+    url.searchParams.set("after", record.id);
+    process.stderr.write("Queued grab " + record.id + " in Codex.\n");
   }
 } else {
   if (values.help || !values.origin || !values.name?.trim()) {
     process.stderr.write(
-      'Usage: vpk-grab-listen --origin http://localhost:5173 --name "Codex · toolbar" [--stream]\n       vpk-grab-listen --next <reader> [--after <last-grab-id>]\n',
+      'Usage: vpk-grab-listen --origin http://localhost:5173 --name "Codex · toolbar" [--stream] [--codex-bin <executable>]\n       vpk-grab-listen --next <reader> [--after <last-grab-id>] [--codex-bin <executable>]\n',
     );
     process.exit(values.help ? 0 : 1);
   }
@@ -151,6 +171,10 @@ if (values.next) {
           content,
           imagePath,
         };
+        if (enqueueInCodex) {
+          await enqueueInCodex(record);
+          return;
+        }
         if (values.stream) {
           await new Promise((resolve, reject) =>
             process.stdout.write(JSON.stringify(record) + "\n", (error) =>
@@ -176,9 +200,15 @@ if (values.next) {
   });
   preview.searchParams.set("vpk-grab-session", id);
   process.stderr.write("Paired preview: " + preview.href + "\n");
-  process.stderr.write(
-    "Wait for a grab: vpk-grab-listen --next " + receiver.address().port + "/" + readerToken + "\n",
-  );
+  if (enqueueInCodex) process.stderr.write("Routing grabs to the originating Codex thread.\n");
+  else
+    process.stderr.write(
+      "Wait for a grab: vpk-grab-listen --next " +
+        receiver.address().port +
+        "/" +
+        readerToken +
+        "\n",
+    );
   await advertise({
     id,
     label: values.name.trim(),

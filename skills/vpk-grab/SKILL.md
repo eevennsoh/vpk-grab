@@ -245,10 +245,10 @@ guessing from class names.
 When the user says “watch my grabs”, run the fork's listener in this conversation,
 from its project worktree on the machine running the browser. Use the actual
 preview URL and a short name that identifies this chat, such as “Codex · toolbar”.
-For a fork dependency install run:
+For a Codex conversation using a fork dependency install, run:
 
 ```bash
-pnpm exec vpk-grab-listen --origin http://localhost:5173 --name 'Codex · toolbar'
+pnpm exec vpk-grab-listen --origin http://localhost:5173 --name 'Codex · toolbar' --codex-bin codex
 ```
 
 For a local checkout, run `node <checkout>/packages/react-grab/bin/listen.js`
@@ -256,11 +256,24 @@ with the same arguments. For script-tag installs, use the matching GitHub
 release tarball as the package for `pnpm --package=<tarball-url> dlx vpk-grab-listen`.
 Both browser and listener must contain the session feature.
 
+Other agent hosts use the pull loop below and omit `--codex-bin`.
+In Codex, verify the executable with `codex help queue`. If multiple Codex
+installations are available, pass the path to the host executable that supports
+`queue`. The listener takes the thread ID from `CODEX_THREAD_ID` and queues
+each request directly in Codex with the worktree, element, and local PNG path.
+An open, idle thread can then start a turn. Open the PNG with your image reader.
+
+For an already running pull listener, use its private `--next <reader>` command
+with `--codex-bin <executable>` to forward incoming grabs. Pass `--after <id>`
+when some grabs have already been handled. Keep the forwarding command running.
+
 Keep the listener in a managed background job or persistent shell. Read its
 startup output. The paired preview link is optional. In a tab the user already
 opened, they can grab an element, open the **Copied** dropdown and choose
 this conversation. Each listener registers only for the preview origin it was
 given. The worktree and short session ID distinguish similarly named chats.
+
+For a pull-only client, keep the agent turn active throughout the following loop.
 
 1. Run the printed `vpk-grab-listen --next <reader>` command in this chat
    (use the same executable or Node script as above). Wait for its JSON result.
@@ -275,8 +288,9 @@ given. The worktree and short session ID distinguish similarly named chats.
    Other chats have independent listeners. PNGs live in a private temporary
    directory on the browser machine.
 
-A listener does not wake a closed chat. Keep a tool call waiting while the
-conversation is watching. A host that continuously consumes standard output can
+A pull-only listener queues work after the agent turn ends. When watching in
+that mode, send the preview link as a progress update and keep waiting on the
+reader until the user stops the watch. A host that continuously consumes standard output can
 instead pass `--stream` to receive one JSON line per grab. Use the clipboard
 loop below when the user explicitly
 asks to watch the clipboard, or is using an older release without a listener.

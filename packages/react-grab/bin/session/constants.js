@@ -1,3 +1,4 @@
+export const MAX_CODEX_MESSAGE_BYTES = 16 * 1024;
 export const LOOPBACK = "127.0.0.1";
 export const DISCOVERY_PORT = 47831;
 export const LONG_POLL_MS = 30_000;

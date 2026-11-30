@@ -117,6 +117,9 @@ Ask a local agent to **watch my grabs** and give it the preview URL. Its
 vpk-grab skill starts a listener for that conversation. Grab an element, open
 the **Copied** dropdown, choose the conversation, type a request and press
 Enter. The agent receives the source reference and an annotated PNG together.
+A Codex listener started with `--codex-bin codex` uses the native thread queue
+to wake the originating open conversation. This requires a Codex executable
+with `queue` support. Pull-only sessions process grabs while the agent is watching.
 The tab remembers your choice across reloads. A paired preview link from the
 listener skips the initial choice.
 
