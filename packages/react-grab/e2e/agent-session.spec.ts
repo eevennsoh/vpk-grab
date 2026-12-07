@@ -192,10 +192,12 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await expect(secondTab.getByRole("button", { name: /^Grab destination:/ })).toContainText(
       third.name,
     );
+    const toolbarPrompt = page.getByPlaceholder("Message agent");
+    await toolbarPrompt.fill("Widen the toolbar");
     const pairedPill = await pill.boundingBox();
     const [fromReader] = await Promise.all([
       first.next(),
-      send(page, "Widen the toolbar"),
+      toolbarPrompt.press("Enter"),
       send(secondTab, "Align the sidebar"),
     ]);
     await expect(page.getByText("Request queued", { exact: true })).toBeVisible();
@@ -290,6 +292,29 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
       .toContain("Clipboard only test");
     expect(second.records).toHaveLength(1);
     expect(third.records).toHaveLength(1);
+
+    await expect(clipboardPrompt).toHaveValue("Clipboard only test");
+    await linkedTrigger.click();
+    await linkedMenu.getByRole("menuitemradio", { name: /Codex toolbar/ }).click();
+    const agentPrompt = secondTab.getByPlaceholder("Message agent");
+    await expect(agentPrompt).toHaveValue("Clipboard only test");
+    expect(second.records).toHaveLength(1);
+    await agentPrompt.fill("Updated for Codex");
+    await agentPrompt.press("Enter");
+    await expect(secondTab.getByText("Request queued", { exact: true })).toBeVisible();
+    await expect(agentPrompt).toHaveValue("Updated for Codex");
+    expect(second.records.map((record) => record.prompt)).toEqual([
+      "Keep this draft",
+      "Updated for Codex",
+    ]);
+
+    await secondTab.getByRole("button", { name: /^Grab destination:/ }).click();
+    await linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard only" }).click();
+    await expect(clipboardPrompt).toHaveValue("Updated for Codex");
+    await clipboardPrompt.press("Enter");
+    await expect
+      .poll(() => secondTab.evaluate(() => navigator.clipboard.readText()))
+      .toContain("Updated for Codex");
 
     // Registration can briefly disappear while the directory changes hosts.
     await page.bringToFront();

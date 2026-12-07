@@ -635,6 +635,8 @@ export interface CompletionViewProps {
   onCopyScreenshot?: () => void;
   onCopyElement?: () => void;
   onSubmitPrompt?: (prompt: string) => void;
+  promptValue: string;
+  onPromptChange: (value: string) => void;
   prepareAgentGrab?: (signal: AbortSignal) => Promise<AgentGrab>;
   shouldFocusPrompt?: boolean;
   isGrabActive?: boolean;
@@ -659,10 +661,12 @@ export interface PromptTextareaProps {
 
 export interface PillPromptProps {
   placeholder?: string;
+  value: string;
+  onValueChange: (value: string) => void;
   readOnly?: boolean;
   shouldFocus?: boolean;
   isGrabActive?: boolean;
-  onSubmit: (prompt: string) => void | Promise<boolean>;
+  onSubmit: (prompt: string) => void;
   onFocusRelease?: () => void;
   textareaRef?: (element: HTMLTextAreaElement) => void;
 }

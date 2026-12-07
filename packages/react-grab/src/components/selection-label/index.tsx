@@ -74,6 +74,7 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
   const [viewportVersion, setViewportVersion] = createSignal(0);
   const [isInternalFading, setIsInternalFading] = createSignal(false);
   const [isShaking, setIsShaking] = createSignal(false);
+  const [promptValue, setPromptValue] = createSignal("");
 
   const canInteract = () =>
     props.status !== "copying" &&
@@ -437,6 +438,8 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
             onCopyScreenshot={props.onCopyScreenshot}
             onCopyElement={props.onCopyElement}
             onSubmitPrompt={props.onSubmitPrompt}
+            promptValue={promptValue()}
+            onPromptChange={setPromptValue}
             prepareAgentGrab={props.prepareAgentGrab}
             shouldFocusPrompt={props.shouldFocusPrompt}
             isGrabActive={props.isGrabActive}

@@ -682,10 +682,7 @@ test.describe("Copied pill prompt", () => {
     expect(imageWrite.types).toEqual(["image/png"]);
   });
 
-  test("Copied prompt shows for a moment, then the pill offers a fresh field", async ({
-    reactGrab,
-    page,
-  }) => {
+  test("a copied prompt stays editable until the next grab", async ({ reactGrab, page }) => {
     await reactGrab.activate();
     await clickCopy(reactGrab, page, FIRST_TODO_SELECTOR);
     await submitPillPrompt(reactGrab, page, PROMPT_TEXT);
@@ -694,11 +691,17 @@ test.describe("Copied pill prompt", () => {
 
     await expect(getCompletion(reactGrab)).not.toContainText("Copied prompt");
     await expect(getCompletion(reactGrab)).toContainText("Copied");
-    await expect(getPillPrompt(reactGrab)).toHaveValue("");
+    const prompt = getPillPrompt(reactGrab);
+    await expect(prompt).toHaveValue(PROMPT_TEXT);
     await expect(getCompletion(reactGrab).locator(CAMERA_BUTTON_SELECTOR)).toHaveCount(1);
 
+    await prompt.fill("");
     const secondWrites = await submitPillPrompt(reactGrab, page, "second ask");
     expect(secondWrites["text/plain"]?.startsWith("second ask\n")).toBe(true);
+    await expect(prompt).toHaveValue("second ask");
+    await getCompletion(reactGrab).locator(DISMISS_BUTTON_SELECTOR).click();
+    await clickCopy(reactGrab, page, SECOND_TODO_SELECTOR);
+    await expect(prompt).toHaveValue("");
   });
 
   test("a failed prompt copy keeps the prompt for Retry", async ({ reactGrab, page }) => {
