@@ -131,7 +131,6 @@ const ACTION_ICON_CLASS = "opacity-50 group-hover:opacity-100 transition-opacity
 const PillPrompt: Component<PillPromptProps> = (props) => {
   let textareaRef: HTMLTextAreaElement | undefined;
   let hasFocus = false;
-  const [promptText, setPromptText] = createSignal("");
 
   const releaseFocus = () => {
     if (!hasFocus) return;
@@ -147,20 +146,14 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
     event.stopImmediatePropagation();
     if (isEnterCode(event.code)) {
       event.preventDefault();
-      if (event.shiftKey) return;
-      const prompt = promptText().trim();
-      if (prompt && !props.readOnly) {
-        const submitted = props.onSubmit(prompt);
-        if (submitted)
-          void submitted.then((didSend) => {
-            if (didSend && promptText().trim() === prompt) setPromptText("");
-          });
-      }
+      if (event.shiftKey || event.repeat) return;
+      const prompt = props.value.trim();
+      if (prompt && !props.readOnly) props.onSubmit(prompt);
       return;
     }
-    if (event.code === "Escape" && promptText()) {
+    if (event.code === "Escape" && props.value) {
       event.preventDefault();
-      setPromptText("");
+      props.onValueChange("");
       if (props.isGrabActive) releaseFocus();
     }
   };
@@ -179,10 +172,10 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
         placeholder={props.placeholder ?? "Optional context"}
         readOnly={props.readOnly}
         class="min-w-0"
-        value={promptText()}
+        value={props.value}
         shouldFocusOnMount={props.shouldFocus}
         isSingleLine
-        onValueChange={setPromptText}
+        onValueChange={props.onValueChange}
         onKeyDown={handleKeyDown}
         onFocus={() => (hasFocus = true)}
         onBlur={() => (hasFocus = false)}
@@ -242,7 +235,7 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
     promptTextareaRef?.focus({ preventScroll: true });
   };
   const submitToAgent = async (prompt: string, session: AgentSession) => {
-    if (sending() || !props.prepareAgentGrab) return false;
+    if (sending() || !props.prepareAgentGrab) return;
     clearDeliveryNotice();
     setSending(true);
     try {
@@ -259,7 +252,7 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
       }
       if (selectedAgentSession()?.id !== session.id) {
         pending = undefined;
-        return false;
+        return;
       }
       await deliverAgentGrab(session, pending.body);
       pending = undefined;
@@ -267,14 +260,12 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
         setDeliveryStatus("Request queued");
         deliveryNoticeTimeout = window.setTimeout(clearDeliveryNotice, PROMPT_COPIED_FEEDBACK_MS);
       }
-      return true;
     } catch (error) {
       setDeliveryStatus(
         error instanceof Error && error.message === "Image is too large to send"
           ? error.message
           : "Couldn’t send. Retry or choose a session.",
       );
-      return false;
     } finally {
       setSending(false);
     }
@@ -459,10 +450,13 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                   isGrabActive={props.isGrabActive}
                   placeholder={selectedAgentSession() ? "Message agent" : undefined}
                   readOnly={sending()}
+                  value={props.promptValue}
+                  onValueChange={props.onPromptChange}
                   onSubmit={(prompt) => {
                     if (choosing()) return;
                     const session = selectedAgentSession();
-                    return session ? submitToAgent(prompt, session) : onSubmitPrompt()(prompt);
+                    if (session) void submitToAgent(prompt, session);
+                    else onSubmitPrompt()(prompt);
                   }}
                   onFocusRelease={props.onPromptFocusRelease}
                   textareaRef={(element) => (promptTextareaRef = element)}

@@ -103,8 +103,10 @@ example, in `<head>` before the app's own scripts, on development pages only.
   context or dismisses the pill before leaving.
 - The **Copied** pill’s **Optional context** field adds a follow-up: type, then
   press Enter to copy the same elements with that context; "Copied prompt"
-  shows briefly, then the field returns empty. The field stays on one line and scrolls
-  sideways, fading at the edge with more text. With Screenshot on, the pill
+  shows briefly. The prompt stays with the current grab after copying or sending,
+  so you can edit it or choose another destination. A new grab starts with an empty
+  field. The field stays on one line and scrolls sideways, fading at the edge
+  with more text. With Screenshot on, the pill
   reads "Copied prompt & image". Its camera (Copy image,
   or Cmd+Enter / Ctrl+Enter) replaces the clipboard with the image alone; the
   pill then offers Copy element (Grab icon, same shortcut) to put the element
