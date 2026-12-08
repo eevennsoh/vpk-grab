@@ -6,8 +6,6 @@ import { getDefaultStylesForTag } from "./extract-element-css.js";
 import { formatCssColor, isTransparentCssColor } from "./format-css-color.js";
 import { formatCssNumber } from "./format-css-number.js";
 import { getElementComputedStyle } from "./get-element-computed-style.js";
-import { getSpecTokenRows } from "./get-spec-token-rows.js";
-import { getSpecTokens } from "./get-spec-tokens.js";
 import { getTagName } from "./get-tag-name.js";
 import { groupSpecRows } from "./group-spec-rows.js";
 import { getElementStyleOverrides } from "./style-override-store.js";
@@ -311,7 +309,11 @@ const applyStyleOverrides = (element: Element, sections: ElementSpecSection[]) =
       const override = overrides.get(row.property);
       if (!override) return row;
       overrides.delete(row.property);
-      const updatedRow = override.isOff ? { ...override.original, override } : { ...row, override };
+      const updatedRow = {
+        ...(override.isOff ? override.original : row),
+        isApplied: override.original.isApplied,
+        override,
+      };
       updatedRow.children = (
         override.isOff ? (override.enabledChildren ?? updatedRow.children) : updatedRow.children
       )?.map((child) => {
@@ -356,7 +358,6 @@ const applyStyleOverrides = (element: Element, sections: ElementSpecSection[]) =
 export const getElementSpecs = (
   element: Element,
   frozenAppliedProperties: string[] | null = null,
-  expandedProperties: ReadonlySet<string> = new Set(),
 ): ElementSpecs | null => {
   if (getElementAdapter(element)) return null;
 
@@ -414,18 +415,13 @@ export const getElementSpecs = (
 
   // An off row keeps the tokens it had when it was switched off: looked up
   // again, the unset property would name none.
-  const tokenRows = getSpecTokenRows(sections, expandedProperties);
-  const tokensBySpecProperty = getSpecTokens(
-    element,
-    tokenRows.map((row) => row.property),
-  );
-  for (const row of tokenRows) row.tokens = tokensBySpecProperty.get(row.property);
+  const appliedRows = groupSpecRows(sections, frozenAppliedProperties);
 
   const rect = element.getBoundingClientRect();
   return {
     tagName,
     width: Math.round(rect.width * 100) / 100,
     height: Math.round(rect.height * 100) / 100,
-    ...groupSpecRows(sections, frozenAppliedProperties),
+    appliedRows,
   };
 };

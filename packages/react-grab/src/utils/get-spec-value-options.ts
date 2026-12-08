@@ -76,7 +76,11 @@ const formatResolvedValue = (property: string, computedValue: string): string =>
 // Every token on the page whose value the property would take, each with what
 // it computes to on this element (a rem as px, a colour as hex), then the
 // keywords the property takes.
-export const getSpecValueOptions = (element: Element, property: string): SpecValueOption[] => {
+export const getSpecValueOptions = (
+  element: Element,
+  property: string,
+  usedTokens: ReadonlySet<string>,
+): SpecValueOption[] => {
   const computedStyle = getElementComputedStyle(element);
   const nameHints = NAME_HINTS_BY_PROPERTY[getSpecShorthandProperty(property)] ?? [];
   const isNameHintRequired = NAME_HINT_REQUIRED_PROPERTIES.has(property);
@@ -90,11 +94,11 @@ export const getSpecValueOptions = (element: Element, property: string): SpecVal
 
   const hintedOptions: SpecValueOption[] = [];
   const otherOptions: SpecValueOption[] = [];
-  for (const tokenName of getPageTokenNames(element)) {
+  for (const tokenName of new Set([...getPageTokenNames(element), ...usedTokens])) {
     const tokenValue = computedStyle.getPropertyValue(tokenName).trim();
     if (!tokenValue || !CSS.supports(property, tokenValue)) continue;
     const isHinted = matchesNameHint(tokenName, nameHints);
-    if (isNameHintRequired && !isHinted) continue;
+    if (isNameHintRequired && !isHinted && !usedTokens.has(tokenName)) continue;
 
     let computedValue = tokenValue;
     if (probe && probeComputedStyle) {

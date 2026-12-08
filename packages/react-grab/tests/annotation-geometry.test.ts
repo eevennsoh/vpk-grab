@@ -73,8 +73,7 @@ describe("getNextInkWeight", () => {
 
 describe("getSpecsPanelCorner", () => {
   const baseOptions = {
-    viewportWidth: 1000,
-    viewportHeight: 800,
+    viewport: { left: 0, top: 0, right: 1000, bottom: 800 },
     panelWidth: 270,
     panelHeight: 400,
     margin: 12,

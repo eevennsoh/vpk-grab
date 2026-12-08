@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronDown, Copy, Ellipsis, Settings, Trash2 } from "lucide-react";
+import {
+  CONTENT_COPY_ICON_PATHS,
+  DELETE_ICON_PATHS,
+  KEYBOARD_ARROW_DOWN_ICON_PATHS,
+  MORE_HORIZ_ICON_PATHS,
+  SETTINGS_ICON_PATHS,
+  MaterialIcon,
+} from "@/components/icons/material-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,7 +47,7 @@ export const OverlayControls = () => (
         <DialogFooter>
           <Button variant="ghost">Cancel</Button>
           <Button variant="destructive">
-            <Trash2 />
+            <MaterialIcon paths={DELETE_ICON_PATHS} />
             Delete
           </Button>
         </DialogFooter>
@@ -51,23 +58,23 @@ export const OverlayControls = () => (
       <DropdownMenuTrigger asChild>
         <Button variant="outline">
           Actions
-          <ChevronDown />
+          <MaterialIcon paths={KEYBOARD_ARROW_DOWN_ICON_PATHS} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuLabel>My project</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem>
-          <Copy />
+          <MaterialIcon paths={CONTENT_COPY_ICON_PATHS} />
           Duplicate
         </DropdownMenuItem>
         <DropdownMenuItem>
-          <Settings />
+          <MaterialIcon paths={SETTINGS_ICON_PATHS} />
           Settings
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive">
-          <Trash2 />
+          <MaterialIcon paths={DELETE_ICON_PATHS} />
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -76,7 +83,7 @@ export const OverlayControls = () => (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button size="icon" variant="outline" aria-label="More options">
-          <Ellipsis />
+          <MaterialIcon paths={MORE_HORIZ_ICON_PATHS} />
         </Button>
       </TooltipTrigger>
       <TooltipContent>Hover me, then grab me</TooltipContent>

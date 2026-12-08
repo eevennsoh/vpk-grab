@@ -1,4 +1,4 @@
-import { IconGithub } from "@/components/icons/icon-github";
+import { FOLDER_CODE_ICON_PATHS, MaterialIcon } from "@/components/icons/material-icon";
 import { VPK_GRAB_REPOSITORY_URL } from "@/lib/constants";
 
 interface GithubLinkProps {
@@ -13,7 +13,7 @@ export const GithubLink = ({ className = "" }: GithubLinkProps) => (
     aria-label="vpk-grab on GitHub"
     className={`text-faint transition-colors hover:text-ink ${className}`}
   >
-    <IconGithub />
+    <MaterialIcon paths={FOLDER_CODE_ICON_PATHS} size={20} />
   </a>
 );
 

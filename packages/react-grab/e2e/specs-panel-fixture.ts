@@ -9,26 +9,24 @@ export const PANEL_SELECTOR = "[data-react-grab-specs-panel]";
 export const PINNED_PANEL_SELECTOR = `${PANEL_SELECTOR}[data-pinned]`;
 export const HIERARCHY_MENU_SELECTOR = "[data-react-grab-hierarchy-menu]";
 export const RESET_SELECTOR = "[data-react-grab-specs-reset]";
+export const RATIO_LOCK_SELECTOR = "[data-react-grab-specs-ratio-lock]";
+export const STYLE_ACTION_SELECTOR = "[data-react-grab-style-action]";
+export const STYLE_TOGGLE_SELECTOR = '[data-react-grab-toolbar-action="inspect-specs"]';
+export const STYLE_SHORTCUT = "1";
 export const AWAY_POSITION = { x: 620, y: 520 };
-const TOOLBAR_SELECTOR = "[data-react-grab-toolbar]";
-const SPECS_TOGGLE_SELECTOR = '[data-react-grab-toolbar-action="inspect-specs"]';
 
-// Specs only joins the toolbar once Grab is active, so it is switched on
-// after activating. Leaving the toolbar eases it back, and the panel keeps
-// clear of it, so measuring waits until the toolbar has settled.
-export const switchOnSpecs = async (page: Page) => {
-  await page.locator(SPECS_TOGGLE_SELECTOR).click();
-  await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y);
-  const toolbar = page.locator(TOOLBAR_SELECTOR);
-  let previousBox = await toolbar.boundingBox();
-  await expect
-    .poll(async () => {
-      const box = await toolbar.boundingBox();
-      const isSettled = JSON.stringify(box) === JSON.stringify(previousBox);
-      previousBox = box;
-      return isSettled;
-    })
-    .toBe(true);
+export const openStylePalette = async (page: Page) => {
+  await page.locator(STYLE_ACTION_SELECTOR).click();
+  await expect(page.locator(PINNED_PANEL_SELECTOR)).toBeVisible();
+};
+
+export const enableStylePreview = async (page: Page) => {
+  const toggle = page.locator(STYLE_TOGGLE_SELECTOR);
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") {
+    await page.keyboard.press(STYLE_SHORTCUT);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  }
 };
 
 export const installSpecsFixture = (page: Page) =>
@@ -59,6 +57,7 @@ export const installSpecsFixture = (page: Page) =>
           .tk-bg { background-color: var(--ds-background-brand-bold); }
           .tk-bg-hover { &:hover { @media (hover: hover) { background-color: var(--ds-background-brand-bold-hovered); } } }
           .tk-radius { border-radius: var(--ds-radius-medium); }
+          .tk-literal-radius { border-radius: 6px; }
           .tk-shadow { --tw-shadow: var(--ds-shadow-raised); box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-shadow); }
           .tk-text { color: var(--ds-text-inverse); }
         }
@@ -88,9 +87,6 @@ export const getCenter = async (page: Page, selector: string) => {
 export const specRow = (page: Page, property: string) =>
   page.locator(`[data-react-grab-spec-row="${property}"]`);
 
-export const specTokens = (page: Page, property: string) =>
-  specRow(page, property).locator("[data-react-grab-spec-token]");
-
 export const getStyle = (page: Page, testId: string, property: string) =>
   page.evaluate(
     ({ targetTestId, propertyName }) => {
@@ -103,6 +99,12 @@ export const getStyle = (page: Page, testId: string, property: string) =>
 export const inspect = async (page: Page, testId: string) => {
   const center = await getCenter(page, `[data-testid='${testId}']`);
   await page.mouse.move(center.x, center.y, { steps: 6 });
+  await page.waitForFunction(
+    (targetTestId) =>
+      window.__REACT_GRAB__?.getState().targetElement?.getAttribute("data-testid") === targetTestId,
+    testId,
+  );
+  await enableStylePreview(page);
   await expect(page.locator("[data-react-grab-specs-header] > span").first()).toHaveText(
     "<button>",
   );
@@ -112,6 +114,7 @@ export const inspect = async (page: Page, testId: string) => {
 export const pinAndReach = async (page: Page, property: string) => {
   await page.keyboard.down("Shift");
   await expect(page.locator(PINNED_PANEL_SELECTOR)).toHaveCount(1);
+  await specRow(page, property).scrollIntoViewIfNeeded();
   const rowCenter = await getCenter(page, `[data-react-grab-spec-row="${property}"]`);
   await page.mouse.move(rowCenter.x, rowCenter.y, { steps: 10 });
   await page.keyboard.up("Shift");
@@ -122,6 +125,7 @@ export const specToggle = (page: Page, property: string) =>
   specRow(page, property).locator("[data-react-grab-spec-toggle]");
 
 export const clickInside = async (page: Page, selector: string) => {
+  await page.locator(selector).scrollIntoViewIfNeeded();
   const center = await getCenter(page, selector);
   await page.mouse.click(center.x, center.y);
 };
@@ -135,6 +139,11 @@ export const typeValue = async (page: Page, property: string, value: string) => 
   await expect(input).toBeFocused();
   await input.fill(value);
   await input.press("Enter");
+};
+
+export const toggleRatioLock = async (page: Page) => {
+  await specRow(page, "width").locator("[data-react-grab-spec-value]").focus();
+  await page.locator(RATIO_LOCK_SELECTOR).click();
 };
 
 export const expandSpecRow = async (page: Page, property: string) => {
@@ -184,7 +193,7 @@ export const expectRenderedRatio = async (page: Page, testId: string, ratio: num
 };
 
 export const moveToSpecsElement = async (page: Page, testId: string) => {
-  await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y, { steps: 8 });
+  await page.mouse.move(0, 0, { steps: 8 });
   await expect(page.locator(PINNED_PANEL_SELECTOR)).toHaveCount(0);
   await inspect(page, testId);
 };

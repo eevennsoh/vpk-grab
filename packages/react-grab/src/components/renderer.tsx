@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show, type Component } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Show, type Component } from "solid-js";
 import type { ReactGrabRendererProps, Rect } from "../types.js";
 import { DEFAULT_ACTION_ID } from "../constants.js";
 import { hasLabelCompletionActions } from "../utils/has-label-completion-actions.js";
@@ -20,6 +20,11 @@ import { ChangesMenu } from "./toolbar/changes-menu.js";
 
 export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
   const [selectionLabelBounds, setSelectionLabelBounds] = createSignal<Rect | null>(null);
+  const [copiedPillBounds, setCopiedPillBounds] = createSignal<Rect | null>(null);
+  const [copiedStyleAnchor, setCopiedStyleAnchor] = createSignal<Rect | null>(null);
+  const [toolbarElement, setToolbarElement] = createSignal<HTMLDivElement>();
+  const stylePanelId = createUniqueId();
+  const isStyleSelected = () => props.inspect?.isStyleOpen() && props.inspect.isSpecsPinLocked();
   // With a measure target the element's own spacing gives way to the
   // distances between the two; a target with no box to measure falls back.
   const redlines = createMemo(() => {
@@ -162,6 +167,26 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
                 isDimmed={props.isPaused}
                 onPromptFocusRelease={props.onInstancePromptFocusRelease}
                 onDismissPill={props.onDismissPill}
+                onOpenStyle={
+                  instance().id === props.inspect?.stylePillId()
+                    ? props.inspect.onOpenStyle
+                    : undefined
+                }
+                isStyleOpen={props.inspect?.isStyleOpen()}
+                isStyleSelected={isStyleSelected()}
+                stylePanelId={stylePanelId}
+                onPreviewStyle={props.inspect?.onPreviewStyle}
+                onLeaveStylePreview={props.inspect?.onLeaveStylePreview}
+                onBoundsChange={
+                  instance().id === props.inspect?.stylePillId() && props.inspect.specsElement()
+                    ? setCopiedPillBounds
+                    : undefined
+                }
+                onStyleAnchorChange={
+                  instance().id === props.inspect?.stylePillId() && props.inspect.isStyleOpen()
+                    ? setCopiedStyleAnchor
+                    : undefined
+                }
                 onRetry={() => props.onRetryInstance?.(instance().id)}
                 onAcknowledgeError={() => props.onAcknowledgeErrorInstance?.(instance().id)}
               />
@@ -201,7 +226,11 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
       </Show>
       <Show when={isSelectionLabelShown()}>
         <SelectionLabel
-          onBoundsChange={props.hierarchyMenuPosition ? setSelectionLabelBounds : undefined}
+          onBoundsChange={
+            props.hierarchyMenuPosition || props.inspect?.specsElement()
+              ? setSelectionLabelBounds
+              : undefined
+          }
           tagName={props.selectionTagName}
           componentName={props.selectionComponentName}
           sizeText={selectionSizeText()}
@@ -222,19 +251,25 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
           onOpen={props.onOpenSelectionFile}
         />
       </Show>
-      {/* After the selection labels, which share its z-index: a label that
-          reaches the panel's corner must not cover the values being read. */}
-      <Show when={props.inspect?.isSpecsEnabled() ? props.inspect : undefined}>
+      {/* Render after the labels so the palette stacks above them at the same z-index. */}
+      <Show when={props.inspect?.specsElement() ? props.inspect : undefined}>
         {(inspect) => (
           <SpecsPanel
-            element={inspect().element()}
-            componentName={props.selectionComponentName}
+            id={stylePanelId}
+            element={inspect().specsElement()}
+            anchorBounds={inspect().shouldAnchorStylePanel() ? copiedStyleAnchor() : null}
+            selectionLabelBounds={copiedPillBounds() ?? selectionLabelBounds()}
+            toolbarElement={props.toolbarVisible === false ? undefined : toolbarElement()}
+            componentName={inspect().specsComponentName()}
             measureTarget={inspect().measureTarget()}
             pointer={inspect().pointer()}
             viewportVersion={inspect().viewportVersion()}
             styleOverridesVersion={inspect().styleOverridesVersion()}
             isPinned={inspect().isSpecsPinned()}
+            pinnedCursor={inspect().pinnedSpecsCursor()}
             isPinLocked={inspect().isSpecsPinLocked()}
+            isButtonPreview={inspect().isStyleButtonPreview()}
+            onLeaveStylePreview={inspect().onLeaveStylePreview}
             onHoverChange={inspect().onSpecsPanelHoverChange}
             onEngagedChange={inspect().onSpecsPanelEngagedChange}
             onTogglePinLock={inspect().onToggleSpecsPinLock}
@@ -256,7 +291,10 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
           onStateChange={props.onToolbarStateChange}
           onSubscribeToStateChanges={props.onSubscribeToToolbarStateChanges}
           onSelectHoverChange={props.onToolbarSelectHoverChange}
-          onContainerRef={props.onToolbarRef}
+          onContainerRef={(element) => {
+            setToolbarElement(element);
+            props.onToolbarRef?.(element);
+          }}
           onToggleToolbarMenu={props.onToggleToolbarMenu}
           isSpecsEnabled={props.inspect?.isSpecsEnabled()}
           isRedlinesEnabled={props.inspect?.isRedlinesEnabled()}

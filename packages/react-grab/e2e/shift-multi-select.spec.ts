@@ -362,7 +362,7 @@ test.describe("Shift Multi-Select", () => {
 
     await expect.poll(() => reactGrab.getClipboardContent()).toContain("TodoItem");
 
-    const copiedLabelCentersBeforeScroll = await reactGrab.page.evaluate(() => {
+    const copiedLabelAnchors = await reactGrab.page.evaluate(() => {
       const host = document.querySelector("[data-react-grab]");
       const shadowRoot = host?.shadowRoot;
       const labels = shadowRoot?.querySelectorAll<HTMLElement>(
@@ -370,17 +370,19 @@ test.describe("Shift Multi-Select", () => {
       );
       return Array.from(labels ?? [])
         .map((label) => {
-          const rect = label.getBoundingClientRect();
-          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+          const arrow = label.querySelector("[data-react-grab-arrow]");
+          if (!arrow) throw new Error("Copied indicator is missing its pointer");
+          const pointer = arrow.getBoundingClientRect();
+          return { x: pointer.x + pointer.width / 2, y: label.getBoundingClientRect().y };
         })
         .sort((a, b) => a.y - b.y);
     });
 
-    expect(copiedLabelCentersBeforeScroll.length).toBe(SHIFT_LABEL_ANCHORED_COUNT);
-    expect(Math.abs(copiedLabelCentersBeforeScroll[0].x - firstAnchorX)).toBeLessThan(
+    expect(copiedLabelAnchors.length).toBe(SHIFT_LABEL_ANCHORED_COUNT);
+    expect(Math.abs(copiedLabelAnchors[0].x - firstAnchorX)).toBeLessThan(
       SHIFT_LABEL_POSITION_TOLERANCE_PX,
     );
-    expect(Math.abs(copiedLabelCentersBeforeScroll[1].x - secondAnchorX)).toBeLessThan(
+    expect(Math.abs(copiedLabelAnchors[1].x - secondAnchorX)).toBeLessThan(
       SHIFT_LABEL_POSITION_TOLERANCE_PX,
     );
   });

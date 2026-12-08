@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { XIcon } from "lucide-react";
+import { CLOSE_ICON_PATHS, MaterialIcon } from "@/components/icons/material-icon";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -58,7 +58,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button type="button" variant="ghost" className="absolute top-2 right-2" size="icon-sm">
-              <XIcon />
+              <MaterialIcon paths={CLOSE_ICON_PATHS} />
               <span className="sr-only">Close</span>
             </Button>
           </DialogPrimitive.Close>

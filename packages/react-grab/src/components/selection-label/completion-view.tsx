@@ -2,12 +2,14 @@ import {
   createSignal,
   createUniqueId,
   onCleanup,
+  onMount,
   Show,
   splitProps,
   type Component,
   type JSX,
 } from "solid-js";
 import { AgentRecipient } from "./agent-recipient.js";
+import { DestinationIcon } from "./destination-icon.js";
 import { DisclosureChevron } from "../icons/icon-chevron.jsx";
 import {
   deliverAgentGrab,
@@ -18,11 +20,17 @@ import {
 import { createAgentSessionDirectory } from "../../utils/create-agent-session-directory.js";
 import type { AgentSession, CompletionViewProps, PillPromptProps } from "../../types.js";
 import {
+  AGENT_DESTINATION_ICON_SIZE_PX,
+  AGENT_GRAB_DEFAULT_PROMPT,
   AGENT_GRAB_ID_BYTES,
+  CLIPBOARD_DESTINATION_LABEL,
+  COMPLETION_COPY_FEEDBACK_HOLD_MS,
+  COMPLETION_COPY_FEEDBACK_TRANSITION_MS,
   COMPLETION_DISMISS_ICON_SIZE_PX,
   COMPLETION_DISMISS_TOOLTIP_SHORTCUT,
   COMPLETION_MAX_WIDTH_PX,
   PILL_PROMPT_MIN_WIDTH_PX,
+  PILL_PROMPT_PLACEHOLDER,
   COMPLETION_STATUS_ROW_HEIGHT_PX,
   COMPLETION_WITH_THUMBNAIL_MAX_WIDTH_PX,
   FEEDBACK_DURATION_MS,
@@ -31,6 +39,7 @@ import {
   SCREENSHOT_THUMBNAIL_SIZE_PX,
 } from "../../constants.js";
 import { createConfirmationKeyboard } from "../../utils/create-confirmation-keyboard.js";
+import { focusInOverlay } from "../../utils/focus-in-overlay.js";
 import { isEnterCode } from "../../utils/is-enter-code.js";
 import { isEventFromOverlay } from "../../utils/is-event-from-overlay.js";
 import { isKeyboardEventComposing } from "../../utils/is-keyboard-event-composing.js";
@@ -131,9 +140,11 @@ const ACTION_ICON_CLASS = "opacity-50 group-hover:opacity-100 transition-opacity
 const PillPrompt: Component<PillPromptProps> = (props) => {
   let textareaRef: HTMLTextAreaElement | undefined;
   let hasFocus = false;
+  const placeholder = () => props.placeholder ?? PILL_PROMPT_PLACEHOLDER;
+  const isPromptLocked = () => Boolean(props.showCopyFeedback && !props.value);
 
   const releaseFocus = () => {
-    if (!hasFocus) return;
+    if (!hasFocus && !textareaRef?.matches(":focus")) return;
     hasFocus = false;
     textareaRef?.blur();
     props.onFocusRelease?.();
@@ -161,25 +172,53 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
   return (
     <div
       data-react-grab-pill-prompt
-      class="flex items-center ml-1.5 py-1.5"
+      class="grid items-center ml-1.5 py-1.5"
       style={{ flex: "1 1 0px", "min-width": `${PILL_PROMPT_MIN_WIDTH_PX}px` }}
     >
+      <Show when={!props.value}>
+        <span
+          aria-hidden="true"
+          class="invisible col-start-1 row-start-1 min-w-0 whitespace-nowrap text-[13px] leading-4 font-medium"
+          textContent={PILL_PROMPT_PLACEHOLDER}
+        />
+      </Show>
       <PromptTextarea
         ref={(element) => {
           textareaRef = element;
           props.textareaRef?.(element);
         }}
-        placeholder={props.placeholder ?? "Optional context"}
+        placeholder={placeholder()}
+        disabled={isPromptLocked()}
         readOnly={props.readOnly}
-        class="min-w-0"
+        class={cn(
+          "col-start-1 row-start-1 min-w-0",
+          props.showCopyFeedback
+            ? "motion-safe:placeholder:text-transparent"
+            : "placeholder:text-[var(--rg-text-secondary)]",
+        )}
         value={props.value}
-        shouldFocusOnMount={props.shouldFocus}
+        shouldFocusOnMount={props.shouldFocus && !isPromptLocked()}
         isSingleLine
         onValueChange={props.onValueChange}
         onKeyDown={handleKeyDown}
         onFocus={() => (hasFocus = true)}
         onBlur={() => (hasFocus = false)}
       />
+      <Show when={props.showCopyFeedback}>
+        <span
+          aria-hidden="true"
+          class="pointer-events-none hidden col-start-1 row-start-1 min-w-0 select-none text-[13px] leading-4 font-medium motion-safe:grid [contain:inline-size]"
+          classList={{ invisible: Boolean(props.value) }}
+        >
+          <span class="completion-copied-label col-start-1 row-start-1 truncate text-[var(--rg-text-primary)]">
+            Copied
+          </span>
+          <span
+            class="completion-prompt-placeholder col-start-1 row-start-1 truncate text-[var(--rg-text-secondary)]"
+            textContent={placeholder()}
+          />
+        </span>
+      </Show>
     </div>
   );
 };
@@ -222,7 +261,7 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
         props.onSubmitPrompt && props.prepareAgentGrab && (choosing() || selectedAgentSession()),
       ),
     () => {
-      pending = undefined;
+      if (pending?.sessionId === selectedAgentSession()?.id) pending = undefined;
       saveAgentPairing(undefined);
       clearDeliveryNotice();
     },
@@ -234,7 +273,11 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
     clearDeliveryNotice();
     promptTextareaRef?.focus({ preventScroll: true });
   };
-  const submitToAgent = async (prompt: string, session: AgentSession) => {
+  const submitToAgent = async (
+    prompt: string,
+    session: AgentSession,
+    deliveryMode: "paired" | "direct",
+  ) => {
     if (sending() || !props.prepareAgentGrab) return;
     clearDeliveryNotice();
     setSending(true);
@@ -250,7 +293,7 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
         body.set("image", grab.image, "grab.png");
         pending = { sessionId: session.id, prompt, body };
       }
-      if (selectedAgentSession()?.id !== session.id) {
+      if (deliveryMode === "paired" && selectedAgentSession()?.id !== session.id) {
         pending = undefined;
         return;
       }
@@ -277,6 +320,32 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
   const [tooltipContent, setTooltipContent] = createSignal<CompletionTooltipContent | null>(null);
   const [isFading, setIsFading] = createSignal(false);
   const displayStatusText = () => (didCopy() ? "Copied" : props.statusText);
+  const hasDestinationPicker = () => Boolean(props.onSubmitPrompt && props.prepareAgentGrab);
+  const [copyFeedbackFinished, setCopyFeedbackFinished] = createSignal(false);
+  const showCopyFeedback = () => hasDestinationPicker() && !copyFeedbackFinished();
+  let focusBeforeFeedback: Element | null = null;
+  let shouldFocusAfterFeedback = false;
+  const finishCopyFeedback = () => {
+    if (!showCopyFeedback()) return;
+    setCopyFeedbackFinished(true);
+    if (!shouldFocusAfterFeedback || choosing() || !promptTextareaRef?.isConnected) return;
+    const root = promptTextareaRef.getRootNode();
+    if (root instanceof ShadowRoot && root.activeElement !== focusBeforeFeedback) return;
+    focusInOverlay(promptTextareaRef, { preventScroll: true });
+  };
+  onMount(() => {
+    if (!hasDestinationPicker()) {
+      setCopyFeedbackFinished(true);
+      return;
+    }
+    shouldFocusAfterFeedback = Boolean(props.shouldFocusPrompt);
+    const root = promptTextareaRef?.getRootNode();
+    if (root instanceof ShadowRoot) focusBeforeFeedback = root.activeElement;
+    if (props.promptValue || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finishCopyFeedback();
+    }
+  });
+  const destinationLabel = () => selectedAgentSession()?.label ?? CLIPBOARD_DESTINATION_LABEL;
   const maxWidth = () => {
     if (!props.onSubmitPrompt) return COMPLETION_MAX_WIDTH_PX;
     return Math.min(
@@ -388,23 +457,19 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
         <Show when={didCopy() || !props.onDismiss}>
           <div
             class="contain-layout shrink-0 flex items-center gap-0.5 px-2 w-full h-fit"
-            style={{ "min-height": `${COMPLETION_STATUS_ROW_HEIGHT_PX}px` }}
+            style={{
+              "min-height": `${COMPLETION_STATUS_ROW_HEIGHT_PX}px`,
+              "--rg-completion-feedback-hold": `${COMPLETION_COPY_FEEDBACK_HOLD_MS}ms`,
+              "--rg-completion-feedback-transition": `${COMPLETION_COPY_FEEDBACK_TRANSITION_MS}ms`,
+            }}
           >
-            <Show
-              when={props.thumbnailUrl}
-              fallback={
-                <IconCheck
-                  size={14}
-                  aria-hidden="true"
-                  class="text-[var(--rg-text-primary-85)] shrink-0"
-                />
-              }
-            >
+            <Show when={props.thumbnailUrl}>
               {(thumbnailUrl) => (
                 <img
                   data-react-grab-screenshot-thumbnail
                   src={thumbnailUrl()}
                   alt=""
+                  title={hasDestinationPicker() ? displayStatusText() : undefined}
                   class="shrink-0 mr-1 rounded-[3px] object-cover border border-[var(--rg-border-subtle)]"
                   style={{
                     width: `${SCREENSHOT_THUMBNAIL_SIZE_PX}px`,
@@ -414,23 +479,24 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
               )}
             </Show>
             <Show
-              when={props.onSubmitPrompt && props.prepareAgentGrab}
+              when={hasDestinationPicker()}
               fallback={
                 <span class="truncate text-[13px] text-[var(--rg-text-primary)]">
                   {displayStatusText()}
                 </span>
               }
             >
+              <span class="sr-only" textContent={displayStatusText()} />
               <Button
                 variant="ghost"
                 data-react-grab-completion-action
                 disabled={sending()}
-                aria-label={`Grab destination: ${selectedAgentSession()?.label ?? "Clipboard only"}`}
+                aria-label={`Grab destination: ${destinationLabel()}`}
                 ref={setRecipientTrigger}
                 aria-haspopup="menu"
                 aria-controls={choosing() ? recipientMenuId : undefined}
                 aria-expanded={choosing()}
-                class="group min-w-0 shrink! gap-0.5 text-[13px] leading-4 font-medium text-[var(--rg-text-primary)]"
+                class="group h-6 gap-0.5 px-0.5 text-[var(--rg-text-primary)]"
                 on:keydown={(event) => {
                   if (event.key === "ArrowDown") {
                     event.preventDefault();
@@ -439,7 +505,20 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                 }}
                 on:click={() => setChoosing((open) => !open)}
               >
-                <span class="truncate">{selectedAgentSession()?.label ?? displayStatusText()}</span>
+                <span aria-hidden="true" class="inline-grid shrink-0 place-items-center">
+                  <Show when={showCopyFeedback()}>
+                    <span
+                      class="completion-checkmark col-start-1 row-start-1 hidden text-[var(--rg-text-primary-85)] motion-safe:inline-flex"
+                      on:animationend={finishCopyFeedback}
+                      on:animationcancel={finishCopyFeedback}
+                    >
+                      <IconCheck size={AGENT_DESTINATION_ICON_SIZE_PX} />
+                    </span>
+                  </Show>
+                  <span class="completion-destination-icon col-start-1 row-start-1 inline-flex">
+                    <DestinationIcon sessionLabel={selectedAgentSession()?.label} isFilled />
+                  </span>
+                </span>
                 <DisclosureChevron class={choosing() ? "rotate-180" : undefined} />
               </Button>
             </Show>
@@ -449,13 +528,14 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                   shouldFocus={props.shouldFocusPrompt}
                   isGrabActive={props.isGrabActive}
                   placeholder={selectedAgentSession() ? "Message agent" : undefined}
+                  showCopyFeedback={showCopyFeedback()}
                   readOnly={sending()}
                   value={props.promptValue}
                   onValueChange={props.onPromptChange}
                   onSubmit={(prompt) => {
                     if (choosing()) return;
                     const session = selectedAgentSession();
-                    if (session) void submitToAgent(prompt, session);
+                    if (session) void submitToAgent(prompt, session, "paired");
                     else onSubmitPrompt()(prompt);
                   }}
                   onFocusRelease={props.onPromptFocusRelease}
@@ -566,6 +646,15 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
             loading={directory.loading()}
             preferredId={suggestedAgentSessionId()}
             onSelect={choose}
+            onSend={(session) => {
+              setChoosing(false);
+              promptTextareaRef?.focus({ preventScroll: true });
+              void submitToAgent(
+                props.promptValue.trim() || AGENT_GRAB_DEFAULT_PROMPT,
+                { ...session },
+                "direct",
+              );
+            }}
             onDismiss={(source) => {
               setChoosing(false);
               if (source === "keyboard") recipientTrigger()?.focus({ preventScroll: true });

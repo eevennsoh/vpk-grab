@@ -8,11 +8,11 @@ import {
   clickInside,
   getStyle,
   installSpecsFixture,
-  switchOnSpecs,
   inspect,
   pinAndReach,
   specRow,
   toggle,
+  toggleRatioLock,
   typeValue,
   prepareBoxSpecs,
   expectStyles,
@@ -30,7 +30,6 @@ test.describe("style changes", () => {
     await installSpecsFixture(page);
     await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y);
     await reactGrab.activate();
-    await switchOnSpecs(page);
   });
 
   const makeTwoChanges = async (page: Page) => {
@@ -144,7 +143,7 @@ test.describe("style changes", () => {
   test("ratio lock lists width and height as two Changes lines", async ({ page }) => {
     await inspect(page, "specs-ratio-button");
     await pinAndReach(page, "width");
-    await page.locator("[data-react-grab-specs-ratio-lock]").click();
+    await toggleRatioLock(page);
     await typeValue(page, "width", "300px");
     await page.locator(CHANGES_BUTTON_SELECTOR).click();
     const menu = page.locator(CHANGES_MENU_SELECTOR);

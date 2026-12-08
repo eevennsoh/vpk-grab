@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { GRID_VIEW_ICON_PATHS, MaterialIcon } from "@/components/icons/material-icon";
 
 export const runtime = "edge";
 
@@ -32,13 +33,20 @@ const getFonts = (request: Request) =>
   }));
 
 const VpkGrabLogo = () => (
-  <svg width="52" height="52" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect width="32" height="32" rx="8" fill={INK} />
-    <circle cx="11" cy="21" r="5" fill={CANVAS} />
-    <circle cx="21" cy="21" r="5" fill={CANVAS} />
-    <circle cx="11" cy="11" r="5" fill={CANVAS} />
-    <circle cx="21" cy="11" r="5" fill={CANVAS} />
-  </svg>
+  <div
+    style={{
+      display: "flex",
+      width: 52,
+      height: 52,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 13,
+      backgroundColor: INK,
+      color: CANVAS,
+    }}
+  >
+    <MaterialIcon paths={GRID_VIEW_ICON_PATHS} size={44} />
+  </div>
 );
 
 export const GET = async (request: Request) => {

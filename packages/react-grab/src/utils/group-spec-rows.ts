@@ -1,33 +1,16 @@
-import type { ElementSpecRow, ElementSpecSection, GroupedSpecRows } from "../types.js";
+import type { ElementSpecRow, ElementSpecSection } from "../types.js";
 
-const belongsToApplied = (row: ElementSpecRow): boolean =>
-  row.isApplied || row.override !== undefined;
-
-// Applied rows (and any row with an override) are gathered at the top in
-// section order; the sections below keep only what is left, and a section
-// with nothing left is dropped. With `frozenAppliedProperties` the applied
-// group is the one the panel showed when it was pinned, so a row edited
-// further down stays where it is until the panel opens again.
+// While pinned, keep the same rows in the same order so edited values never
+// move the controls under the pointer. Overrides retain rows switched off.
 export const groupSpecRows = (
   sections: ElementSpecSection[],
   frozenAppliedProperties: string[] | null,
-): GroupedSpecRows => {
+): ElementSpecRow[] => {
   const allRows = sections.flatMap((section) => section.rows);
-  const appliedRows = frozenAppliedProperties
+  return frozenAppliedProperties
     ? frozenAppliedProperties.flatMap((property) => {
         const row = allRows.find((candidateRow) => candidateRow.property === property);
         return row ? [row] : [];
       })
-    : allRows.filter(belongsToApplied);
-  const appliedProperties = new Set(appliedRows.map((row) => row.property));
-
-  return {
-    appliedRows,
-    sections: sections
-      .map((section) => ({
-        title: section.title,
-        rows: section.rows.filter((row) => !appliedProperties.has(row.property)),
-      }))
-      .filter((section) => section.rows.length > 0),
-  };
+    : allRows.filter((row) => row.isApplied);
 };

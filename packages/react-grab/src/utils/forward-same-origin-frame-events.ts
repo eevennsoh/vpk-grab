@@ -5,6 +5,7 @@ import { observeSameOriginFrameDocuments } from "./observe-same-origin-frame-doc
 import { throwCollectedErrors } from "./throw-collected-errors.js";
 
 interface FrameEventForwardingOptions {
+  registerCursorDocument: (frameDocument: Document) => () => void;
   shouldForwardInteraction: (event: Event) => boolean;
   shouldForwardKeyboardEvent: (event: KeyboardEvent) => boolean;
   shouldForwardViewportEvent: (frameDocument: Document) => boolean;
@@ -101,6 +102,7 @@ export const forwardSameOriginFrameEvents = (options: FrameEventForwardingOption
     const abortController = new AbortController();
     const unregisterAnimationFreezeDocument = registerAnimationFreezeDocument(frameDocument);
     const unregisterPseudoStateDocument = registerPseudoStateDocument(frameDocument);
+    const unregisterCursorDocument = options.registerCursorDocument(frameDocument);
     const eventOptions = { capture: true, signal: abortController.signal };
 
     const forwardPointerEventWhenActive = (event: PointerEvent): void => {
@@ -157,6 +159,7 @@ export const forwardSameOriginFrameEvents = (options: FrameEventForwardingOption
       for (const unregisterDocument of [
         unregisterAnimationFreezeDocument,
         unregisterPseudoStateDocument,
+        unregisterCursorDocument,
       ]) {
         try {
           unregisterDocument();

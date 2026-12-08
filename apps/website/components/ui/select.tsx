@@ -4,7 +4,11 @@ import * as React from "react";
 import { Select as SelectPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
-import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react";
+import {
+  CHECK_ICON_PATHS,
+  KEYBOARD_ARROW_DOWN_ICON_PATHS,
+  MaterialIcon,
+} from "@/components/icons/material-icon";
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;
@@ -34,7 +38,10 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+        <MaterialIcon
+          paths={KEYBOARD_ARROW_DOWN_ICON_PATHS}
+          className="pointer-events-none size-4 text-muted-foreground"
+        />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
@@ -94,7 +101,7 @@ function SelectItem({
     >
       <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <CheckIcon className="pointer-events-none" />
+          <MaterialIcon paths={CHECK_ICON_PATHS} isFilled className="pointer-events-none" />
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
@@ -115,7 +122,7 @@ function SelectScrollUpButton({
       )}
       {...props}
     >
-      <ChevronUpIcon />
+      <MaterialIcon paths={KEYBOARD_ARROW_DOWN_ICON_PATHS} className="rotate-180" />
     </SelectPrimitive.ScrollUpButton>
   );
 }
@@ -133,7 +140,7 @@ function SelectScrollDownButton({
       )}
       {...props}
     >
-      <ChevronDownIcon />
+      <MaterialIcon paths={KEYBOARD_ARROW_DOWN_ICON_PATHS} />
     </SelectPrimitive.ScrollDownButton>
   );
 }

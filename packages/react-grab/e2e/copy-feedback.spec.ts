@@ -487,7 +487,7 @@ test.describe("Copy Feedback Behavior", () => {
           () => document.querySelector("[data-react-grab-cursor]")?.textContent ?? "",
         );
       await expect.poll(readPageCursor).toContain("data:image/svg+xml");
-      expect(await readPageCursor()).toContain("7 7, pointer");
+      expect(await readPageCursor()).toContain("8 8, pointer");
     });
 
     test("should set progress cursor during copy", async ({ reactGrab }) => {

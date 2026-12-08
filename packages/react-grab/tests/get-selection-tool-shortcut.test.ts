@@ -40,7 +40,7 @@ describe("getSelectionToolShortcut", () => {
     expect(getSelectionToolShortcut("text", "grab", true, "Ctrl+C", true)).toBe("Ctrl+↑");
   });
 
-  it("never shows the numbers, which belong to Specs, Spacing and Screenshot", () => {
+  it("shows directional shortcuts for selection tools", () => {
     const currentTools: AnnotationTool[] = ["grab", "pen", "rectangle", "text", "edit"];
     for (const isToolbarVertical of [false, true]) {
       for (const currentTool of currentTools) {

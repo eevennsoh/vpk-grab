@@ -67,6 +67,11 @@ interface InspectControllerOptions {
   getAnnotationElements: () => Iterable<Element>;
 }
 
+interface PinnedSpecs {
+  element: Element;
+  cursor: Position | null;
+}
+
 interface RectangleDraft {
   rectangleStroke: AnnotationStroke;
   squareStroke: AnnotationStroke;
@@ -253,7 +258,9 @@ export const createInspectController = (options: InspectControllerOptions) => {
   const [selectedAnnotationIds, setSelectedAnnotationIds] = createSignal<string[]>([]);
   const [marqueeRect, setMarqueeRect] = createSignal<Rect | null>(null);
   const [isEditPressing, setIsEditPressing] = createSignal(false);
-  const [pinnedSpecsElement, setPinnedSpecsElement] = createSignal<Element | null>(null);
+  const [specsPreviewElement, openSpecsPreview] = createSignal<Element | null>(null);
+  const [pinnedSpecs, setPinnedSpecs] = createSignal<PinnedSpecs | null>(null);
+  const pinnedSpecsElement = () => pinnedSpecs()?.element ?? null;
   const [isSpecsPanelHovered, setIsSpecsPanelHovered] = createSignal(false);
   const [isSpecsPanelEngaged, setIsSpecsPanelEngaged] = createSignal(false);
   const [isSpecsPinLocked, setIsSpecsPinLocked] = createSignal(false);
@@ -512,11 +519,17 @@ export const createInspectController = (options: InspectControllerOptions) => {
     });
 
   const unpinSpecs = () => {
-    setPinnedSpecsElement(null);
+    setPinnedSpecs(null);
     setIsSpecsPanelHovered(false);
     setIsSpecsPanelEngaged(false);
     setIsSpecsPinLocked(false);
   };
+
+  const closeSpecs = () =>
+    batch(() => {
+      openSpecsPreview(null);
+      unpinSpecs();
+    });
 
   // The pin outlives the Shift press while anything is still using the panel:
   // the pointer is over it, a field or menu in it has focus, or it was locked.
@@ -535,7 +548,7 @@ export const createInspectController = (options: InspectControllerOptions) => {
   const lockSpecsPin = (element: Element) =>
     batch(() => {
       setIsSpecsPinLocked(true);
-      setPinnedSpecsElement(element);
+      setPinnedSpecs({ element, cursor: null });
     });
 
   const toggleSpecsPinLock = () => {
@@ -577,8 +590,10 @@ export const createInspectController = (options: InspectControllerOptions) => {
   };
 
   const toggleSpecs = () => {
-    if (isSpecsEnabled()) unpinSpecs();
-    setIsSpecsEnabled((isEnabled) => !isEnabled);
+    batch(() => {
+      if (isSpecsEnabled()) closeSpecs();
+      setIsSpecsEnabled((isEnabled) => !isEnabled);
+    });
     persistSettings();
   };
 
@@ -1187,6 +1202,10 @@ export const createInspectController = (options: InspectControllerOptions) => {
 
   return {
     isSpecsEnabled,
+    toggleSpecs,
+    specsPreviewElement,
+    openSpecsPreview,
+    closeSpecs,
     isRedlinesEnabled,
     isAutoScreenshotEnabled,
     annotationTool,
@@ -1208,10 +1227,11 @@ export const createInspectController = (options: InspectControllerOptions) => {
     getPreviewText,
     transformLabel,
     pinnedSpecsElement,
-    pinSpecs: (element: Element, isPointerOverPanel: boolean) =>
+    pinnedSpecsCursor: () => pinnedSpecs()?.cursor ?? null,
+    pinSpecs: (element: Element, cursor: Position, isPointerOverPanel: boolean) =>
       batch(() => {
         setIsSpecsPanelHovered(isPointerOverPanel);
-        setPinnedSpecsElement(element);
+        setPinnedSpecs({ element, cursor });
       }),
     unpinSpecs,
     releaseSpecsPin,
@@ -1230,7 +1250,6 @@ export const createInspectController = (options: InspectControllerOptions) => {
     startMeasuring,
     stopMeasuring,
     trackMeasureTarget,
-    toggleSpecs,
     toggleRedlines,
     toggleAutoScreenshot,
     selectTool,

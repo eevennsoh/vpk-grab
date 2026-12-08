@@ -19,6 +19,9 @@ import {
   COMPLETION_TOOLTIP_CLEARANCE_PX,
   LABEL_GAP_PX,
   SELECTION_LABEL_OFFSCREEN_PX,
+  STYLE_ACTION_GAP_PX,
+  STYLE_ACTION_SIZE_PX,
+  TOOLBAR_ACTION_ICON_SIZE_PX,
   Z_INDEX_OVERLAY,
 } from "../../constants.js";
 import { focusInOverlay } from "../../utils/focus-in-overlay.js";
@@ -30,6 +33,7 @@ import { cn } from "../../utils/cn.js";
 import { getTagDisplay } from "../../utils/get-tag-display.js";
 import { IconSubmit } from "../icons/icon-submit.jsx";
 import { IconLoader } from "../icons/icon-loader.jsx";
+import { IconSpecs } from "../icons/icon-specs.jsx";
 import { Arrow } from "./arrow.js";
 import { TagBadge } from "./tag-badge.js";
 import { BottomSection } from "./bottom-section.js";
@@ -83,6 +87,8 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
     props.status !== "error";
 
   const isCompletedStatus = () => props.status === "copied" || props.status === "fading";
+  const styleActionSpace = () =>
+    props.onOpenStyle ? STYLE_ACTION_SIZE_PX + STYLE_ACTION_GAP_PX : 0;
 
   const shouldEnablePointerEvents = (): boolean => {
     if (props.isPromptMode) return true;
@@ -241,8 +247,9 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
       if (labelRight > viewportRight - VIEWPORT_MARGIN_PX) {
         edgeOffsetX = viewportRight - VIEWPORT_MARGIN_PX - labelRight;
       }
-      if (labelLeft + edgeOffsetX < viewportLeft + VIEWPORT_MARGIN_PX) {
-        edgeOffsetX = viewportLeft + VIEWPORT_MARGIN_PX - labelLeft;
+      const groupLeft = labelLeft - styleActionSpace();
+      if (groupLeft + edgeOffsetX < viewportLeft + VIEWPORT_MARGIN_PX) {
+        edgeOffsetX = viewportLeft + VIEWPORT_MARGIN_PX - groupLeft;
       }
 
       const totalHeightNeeded = labelHeight + actualArrowHeight + LABEL_GAP_PX;
@@ -288,26 +295,53 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
 
   const arrowPosition = () => positionComputation().computedArrowPosition ?? "bottom";
   const hadValidBounds = () => positionComputation().hadValidBounds;
+  const labelLeft = () => {
+    const position = positionComputation().position;
+    return position.left - measuredWidth() / 2 + position.edgeOffsetX;
+  };
+
+  createEffect(() => {
+    const onStyleAnchorChange = props.onStyleAnchorChange;
+    if (!onStyleAnchorChange) return;
+    onCleanup(() => onStyleAnchorChange(null));
+    const labelTop = positionComputation().position.top;
+    if (!props.onOpenStyle || !hadValidBounds() || labelTop === SELECTION_LABEL_OFFSCREEN_PX) {
+      onStyleAnchorChange(null);
+      return;
+    }
+    const right = labelLeft() - STYLE_ACTION_GAP_PX;
+    const top = labelTop + (measuredHeight() - STYLE_ACTION_SIZE_PX) / 2;
+    onStyleAnchorChange({
+      left: right - STYLE_ACTION_SIZE_PX,
+      top,
+      right,
+      bottom: top + STYLE_ACTION_SIZE_PX,
+    });
+  });
 
   createEffect(() => {
     const onBoundsChange = props.onBoundsChange;
     if (!onBoundsChange) return;
     onCleanup(() => onBoundsChange(null));
-    const position = positionComputation().position;
-    const labelWidth = measuredWidth();
-    const labelHeight = measuredHeight();
-    const labelLeft = position.left - labelWidth / 2 + position.edgeOffsetX;
-    const arrowHeight = props.hideArrow ? 0 : getArrowSize(panelWidth());
-    onBoundsChange(
-      hadValidBounds() && props.visible !== false
-        ? {
-            left: labelLeft,
-            top: position.top - (arrowPosition() === "bottom" ? arrowHeight : 0),
-            right: labelLeft + labelWidth,
-            bottom: position.top + labelHeight + (arrowPosition() === "top" ? arrowHeight : 0),
-          }
-        : null,
-    );
+    createEffect(() => {
+      const position = positionComputation().position;
+      if (
+        !hadValidBounds() ||
+        props.visible === false ||
+        position.top === SELECTION_LABEL_OFFSCREEN_PX
+      ) {
+        onBoundsChange(null);
+        return;
+      }
+      const left = labelLeft();
+      const arrowHeight = props.hideArrow || isCompletedStatus() ? 0 : getArrowSize(panelWidth());
+      onBoundsChange({
+        left: left - styleActionSpace(),
+        top: position.top - (arrowPosition() === "bottom" ? arrowHeight : 0),
+        right: left + measuredWidth(),
+        bottom: position.top + measuredHeight() + (arrowPosition() === "top" ? arrowHeight : 0),
+      });
+    });
   });
 
   // Away from the selection when that side has room, so a pill tooltip covers
@@ -416,6 +450,42 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
         onMouseEnter={() => props.onHoverChange?.(true)}
         onMouseLeave={() => props.onHoverChange?.(false)}
       >
+        <Show when={props.onOpenStyle && hadValidBounds() && !props.isDimmed}>
+          <button
+            type="button"
+            data-react-grab-style-action
+            aria-label="Style"
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(props.isStyleOpen)}
+            aria-controls={props.isStyleOpen ? props.stylePanelId : undefined}
+            title="Style"
+            class="group absolute flex items-center justify-center m-0 p-0 border-0 rounded-full bg-[var(--rg-panel-bg)] cursor-pointer pointer-events-auto focus-visible:outline-2 focus-visible:outline-offset-2 interactive-scale"
+            style={{
+              top: `calc(50% - ${STYLE_ACTION_SIZE_PX / 2}px)`,
+              right: `calc(100% + ${STYLE_ACTION_GAP_PX}px)`,
+              width: `${STYLE_ACTION_SIZE_PX}px`,
+              height: `${STYLE_ACTION_SIZE_PX}px`,
+            }}
+            onClick={() => props.onOpenStyle?.()}
+            onPointerEnter={(event) => {
+              if (event.pointerType !== "touch") props.onPreviewStyle?.();
+            }}
+            onPointerLeave={(event) => props.onLeaveStylePreview?.(event.relatedTarget)}
+          >
+            <IconSpecs
+              size={TOOLBAR_ACTION_ICON_SIZE_PX}
+              isFilled={props.isStyleSelected}
+              class={cn(
+                "transition-opacity",
+                props.isStyleSelected
+                  ? "text-[var(--rg-accent)]"
+                  : props.isStyleOpen
+                    ? "text-[var(--rg-text-primary)]"
+                    : "opacity-50 text-[var(--rg-text-secondary)] group-hover:opacity-100 group-hover:text-[var(--rg-text-primary)] group-focus-visible:opacity-100 group-focus-visible:text-[var(--rg-text-primary)]",
+              )}
+            />
+          </button>
+        </Show>
         <Show when={!props.hideArrow}>
           <Arrow
             position={arrowPosition()}
@@ -428,7 +498,10 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
         <Show when={isCompletedStatus() && !props.error}>
           <CompletionView
             statusText={props.statusText ?? "Copied"}
-            availableWidth={Math.max(0, getLabelViewport().width - 2 * VIEWPORT_MARGIN_PX)}
+            availableWidth={Math.max(
+              0,
+              getLabelViewport().width - 2 * VIEWPORT_MARGIN_PX - styleActionSpace(),
+            )}
             thumbnailUrl={props.thumbnailUrl}
             isCapturingScreenshot={props.isCapturingScreenshot}
             screenshotError={props.screenshotError}

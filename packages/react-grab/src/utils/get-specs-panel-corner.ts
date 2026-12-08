@@ -1,8 +1,7 @@
 import type { Position, Rect, SpecsPanelCorner } from "../types.js";
 
 interface SpecsPanelCornerOptions {
-  viewportWidth: number;
-  viewportHeight: number;
+  viewport: Rect;
   panelWidth: number;
   panelHeight: number;
   margin: number;
@@ -20,17 +19,14 @@ const CORNER_PREFERENCE: SpecsPanelCorner[] = [
 
 export const getSpecsPanelRect = (
   corner: SpecsPanelCorner,
-  options: Pick<
-    SpecsPanelCornerOptions,
-    "viewportWidth" | "viewportHeight" | "panelWidth" | "panelHeight" | "margin"
-  >,
+  options: Pick<SpecsPanelCornerOptions, "viewport" | "panelWidth" | "panelHeight" | "margin">,
 ): Rect => {
   const left = corner.endsWith("left")
-    ? options.margin
-    : options.viewportWidth - options.margin - options.panelWidth;
+    ? options.viewport.left + options.margin
+    : options.viewport.right - options.margin - options.panelWidth;
   const top = corner.startsWith("top")
-    ? options.margin
-    : options.viewportHeight - options.margin - options.panelHeight;
+    ? options.viewport.top + options.margin
+    : options.viewport.bottom - options.margin - options.panelHeight;
   return { left, top, right: left + options.panelWidth, bottom: top + options.panelHeight };
 };
 

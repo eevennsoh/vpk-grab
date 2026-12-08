@@ -1,6 +1,12 @@
 "use client";
 
-import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import {
+  PAUSE_ICON_PATHS,
+  PLAY_ARROW_ICON_PATHS,
+  SKIP_NEXT_ICON_PATHS,
+  SKIP_PREVIOUS_ICON_PATHS,
+  MaterialIcon,
+} from "@/components/icons/material-icon";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,17 +37,21 @@ export const MusicPlayerCard = () => {
         </div>
         <div className="flex items-center justify-center gap-2">
           <Button size="icon" variant="ghost" aria-label="Previous track">
-            <SkipBack />
+            <MaterialIcon paths={SKIP_PREVIOUS_ICON_PATHS} />
           </Button>
           <Button
             size="icon"
             aria-label={isPlaying ? "Pause" : "Play"}
             onClick={() => setIsPlaying((wasPlaying) => !wasPlaying)}
           >
-            {isPlaying ? <Pause /> : <Play />}
+            {isPlaying ? (
+              <MaterialIcon paths={PAUSE_ICON_PATHS} isFilled />
+            ) : (
+              <MaterialIcon paths={PLAY_ARROW_ICON_PATHS} />
+            )}
           </Button>
           <Button size="icon" variant="ghost" aria-label="Next track">
-            <SkipForward />
+            <MaterialIcon paths={SKIP_NEXT_ICON_PATHS} />
           </Button>
         </div>
       </CardContent>

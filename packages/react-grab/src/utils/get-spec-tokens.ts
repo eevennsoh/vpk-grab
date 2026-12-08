@@ -1,6 +1,6 @@
 import { collectTokenRules } from "./collect-token-rules.js";
 import { createSheetRuleCache } from "./create-sheet-rule-cache.js";
-import { formatSpecToken } from "./format-spec-token.js";
+import { getOriginalPseudoStyleValue } from "./freeze-pseudo-states.js";
 import { getElementComputedStyle } from "./get-element-computed-style.js";
 import { getPhysicalSpecProperty } from "./get-physical-spec-property.js";
 import { getSpecShorthandProperty } from "./get-spec-shorthand-property.js";
@@ -11,7 +11,6 @@ import { isSpecSourceProperty } from "./is-spec-source-property.js";
 import { parseCssDeclarations, type CssDeclaration } from "./parse-css-declarations.js";
 import { substituteCssVariables } from "./substitute-css-variables.js";
 
-const VARIABLE_FUNCTION = "var(";
 const CUSTOM_PROPERTY_PREFIX = "--";
 // Tailwind composes utilities through its own `--tw-*` variables
 // (`box-shadow: var(--tw-shadow)`); those are plumbing, and the token is
@@ -51,16 +50,15 @@ const normalizeWhitespace = (value: string): string => value.replace(/\s+/g, "")
 // last in the document to the first, then rules that only match with a hover
 // that is no longer real.
 const collectTokenDeclarations = (element: Element): CssDeclaration[] => {
-  const inlineDeclarations: CssDeclaration[] = [];
+  const inlineDeclarations = parseCssDeclarations(element.getAttribute("style") ?? "").flatMap(
+    (declaration) => {
+      const original = getOriginalPseudoStyleValue(element, declaration.property);
+      if (original === undefined) return [declaration];
+      return original ? [{ ...declaration, value: original }] : [];
+    },
+  );
   const matchedDeclarations: CssDeclaration[] = [];
   const hoverDeclarations: CssDeclaration[] = [];
-
-  const inlineCssText = element.getAttribute("style");
-  if (inlineCssText?.includes(VARIABLE_FUNCTION)) {
-    for (const declaration of parseCssDeclarations(inlineCssText)) {
-      if (declaration.value.includes(VARIABLE_FUNCTION)) inlineDeclarations.push(declaration);
-    }
-  }
 
   for (const sheet of getElementStyleSheets(element)) {
     for (const tokenRule of getTokenRules(sheet) ?? []) {
@@ -121,7 +119,7 @@ export const getSpecTokens = (
   for (const specProperty of specProperties) {
     const sourceProperty = getSpecShorthandProperty(specProperty);
     const claimedProperties = new Set<string>();
-    const tokens: string[] = [];
+    const tokens = new Set<string>();
 
     for (const declaration of declarations) {
       if (!isSpecSourceProperty(sourceProperty, declaration.property)) continue;
@@ -179,13 +177,12 @@ export const getSpecTokens = (
           ? substitution
           : substituteCssVariables(tokenValue, readVariable);
       if (!tokenSubstitution) continue;
-      const tokenNames = resolveTokenNames(tokenSubstitution.variableNames, 0);
-      if (tokenNames.length === 0) continue;
-      const token = formatSpecToken(tokenValue, tokenNames);
-      if (!tokens.includes(token)) tokens.push(token);
+      for (const tokenName of resolveTokenNames(tokenSubstitution.variableNames, 0)) {
+        tokens.add(tokenName);
+      }
     }
 
-    if (tokens.length > 0) tokensBySpecProperty.set(specProperty, tokens);
+    if (tokens.size > 0) tokensBySpecProperty.set(specProperty, [...tokens]);
   }
 
   probe.style.cssText = "display: none";
