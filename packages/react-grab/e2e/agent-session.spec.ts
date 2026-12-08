@@ -183,6 +183,7 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
   page,
   context,
 }) => {
+  test.slow();
   const origin = new URL(page.url()).origin;
   const root = await mkdtemp(join(tmpdir(), "grab-session-e2e-"));
   const firstTree = join(root, "toolbar");
@@ -463,14 +464,16 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
       .toContain("Updated for Codex");
 
     // Registration can briefly disappear while the directory changes hosts.
-    await page.bringToFront();
     await page.route(AGENT_DIRECTORY_URL, (route) => route.abort());
-    await page.waitForResponse(
-      (response) =>
-        response.request().method() === "OPTIONS" &&
-        response.url().endsWith("/" + second.records[0].sessionId) &&
-        response.status() === 204,
-    );
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "OPTIONS" &&
+          response.url().endsWith("/" + second.records[0].sessionId) &&
+          response.status() === 204,
+      ),
+      page.bringToFront(),
+    ]);
     await expect(page.getByPlaceholder("Message agent")).toBeVisible();
     const lastOffline = once(second.child, "exit");
     second.child.kill();

@@ -39,6 +39,17 @@ import {
   moveToSpecsElement,
 } from "./specs-panel-fixture.js";
 
+const expectRestingPaletteGap = async (page: Page, surface: Locator) => {
+  const action = page.locator(STYLE_ACTION_SELECTOR);
+  await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y);
+  await expect
+    .poll(async () => {
+      const [button, panel] = await Promise.all([action.boundingBox(), surface.boundingBox()]);
+      return button && panel ? button.y - panel.y - panel.height : Number.NaN;
+    })
+    .toBeCloseTo(DROPDOWN_ANCHOR_GAP_PX, 0);
+};
+
 const expectStyleActionAligned = async (action: Locator) => {
   const alignment = await action.evaluate((button) => {
     const label = button.parentElement;
@@ -1097,11 +1108,11 @@ test.describe("expanded specs and ratio lock", () => {
     await reactGrab.hoverUntilTargetSelected(target);
     await clickInside(page, target);
     await openStylePalette(page);
-    const action = await page.locator(STYLE_ACTION_SELECTOR).boundingBox();
-    const panel = await page.locator(PANEL_SELECTOR).locator(":scope > div").first().boundingBox();
+    const surface = page.locator(PANEL_SELECTOR).locator(":scope > div").first();
+    await expectRestingPaletteGap(page, surface);
+    const panel = await surface.boundingBox();
     const viewport = page.viewportSize();
-    if (!action || !panel || !viewport) throw new Error("Expected the Style palette and viewport");
-    expect(action.y - panel.y - panel.height).toBeCloseTo(DROPDOWN_ANCHOR_GAP_PX, 0);
+    if (!panel || !viewport) throw new Error("Expected the Style palette and viewport");
     expect(panel.x + panel.width).toBeLessThanOrEqual(
       viewport.width - DROPDOWN_VIEWPORT_PADDING_PX,
     );
@@ -1133,15 +1144,7 @@ test.describe("expanded specs and ratio lock", () => {
         : Number.NEGATIVE_INFINITY;
     };
     await expect.poll(toolbarClearance).toBeGreaterThanOrEqual(DROPDOWN_VIEWPORT_PADDING_PX - 1);
-    await expect
-      .poll(async () => {
-        const [button, panel] = await Promise.all([
-          page.locator(STYLE_ACTION_SELECTOR).boundingBox(),
-          surface.boundingBox(),
-        ]);
-        return button && panel ? button.y - panel.y - panel.height : Number.NaN;
-      })
-      .toBeCloseTo(DROPDOWN_ANCHOR_GAP_PX, 0);
+    await expectRestingPaletteGap(page, surface);
 
     await page.getByTestId("specs-box-button").evaluate((element) => {
       element.style.top = "110px";
