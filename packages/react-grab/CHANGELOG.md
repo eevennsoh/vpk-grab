@@ -1,5 +1,18 @@
 # react-grab
 
+## 0.2.0-vpk.28
+
+### Changed
+
+- The Copied pill confirms every copy with a checkmark and what it copied: **Copied prompt**, **Copied image**, or **Copied prompt & image**. This covers a grab, Enter with a prompt, and both directions of Cmd+Enter. With the camera on, text and image are confirmed once, after the image lands.
+- A prompt copy keeps the field, its text, and focus.
+- Material Symbols icons use weight 300 and grade -25, copied from the official SVGs, so strokes stay legible at the overlay's small sizes. The favicons and extension icons match.
+- Restore the original bar spinner, make the screenshot thumbnail round with an even inset, and enlarge the Specs pin to align with the value chevrons.
+
+### Fixed
+
+- The prompt field no longer turns invisible when Grab pins focus styles during a copy.
+
 ## 0.2.0-vpk.27
 
 ### Added
