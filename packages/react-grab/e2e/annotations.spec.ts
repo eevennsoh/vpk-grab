@@ -106,7 +106,7 @@ test.describe("Annotations", () => {
     await expect.poll(readPageCursor).toContain("12 12, text");
 
     await toolbarAction(page, "copy").click();
-    await expect.poll(readPageCursor).toContain("7 7, pointer");
+    await expect.poll(readPageCursor).toContain("8 8, pointer");
   });
 
   test("Move keeps its hand over drawings and grips while pressed", async ({ page }) => {
