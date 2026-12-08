@@ -1,3 +1,48 @@
+# VPK Grab agent guide
+
+VPK Grab is a fork of React Grab with a SolidJS overlay for inspecting React apps. The package is `react-grab` and the browser API is `window.__REACT_GRAB__`. Host apps load the overlay in development. [README](README.md)
+
+Read the design reference before changing the toolbar, selection label, Style palette, Copied pill, or destination menu. It records the user-facing behavior to preserve. [DESIGN.md](DESIGN.md)
+
+The project skill covers installing the fork in a host app and working from a pasted grab. [VPK Grab skill](skills/vpk-grab/SKILL.md)
+
+## Where to work
+
+| Area                                                                     | Owning code                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Activation, keyboard routing, selection, cursors, and clipboard          | [Runtime](packages/react-grab/src/core/index.tsx) and [renderer](packages/react-grab/src/components/renderer.tsx)                                                                                                  |
+| Toolbar tools, dock, drag, collapse, and pause display                   | [Toolbar](packages/react-grab/src/components/toolbar) and [toolbar geometry](packages/react-grab/src/utils/toolbar-position.ts)                                                                                    |
+| Style preview and pin state, measurements, annotations, and edit history | [Inspect controller](packages/react-grab/src/core/create-inspect-controller.ts)                                                                                                                                    |
+| Style palette rows, value chooser, and Changes menu                      | [Inspector components](packages/react-grab/src/components/inspect), [element specs](packages/react-grab/src/utils/get-element-specs.ts), and [token resolution](packages/react-grab/src/utils/get-spec-tokens.ts)  |
+| Hover label, contextual Style button, Copied pill, and prompt            | [Selection label components](packages/react-grab/src/components/selection-label)                                                                                                                                   |
+| Agent session discovery, pairing, and send                               | [Session directory](packages/react-grab/src/utils/create-agent-session-directory.ts), [browser session client](packages/react-grab/src/utils/agent-sessions.ts), and [listener](packages/react-grab/bin/listen.js) |
+| Theme, motion, icon shapes, and control sizes                            | [Overlay styles](packages/react-grab/src/styles.css), [Material icon paths](packages/react-grab/src/material-icon-paths.ts), and [constants](packages/react-grab/src/constants.ts)                                 |
+| CLI, distribution, and browser fixtures                                  | [CLI](packages/cli), [grab package](packages/grab), and [apps](apps)                                                                                                                                               |
+
+Keep selection and shortcut changes in the runtime. Keep Style pinning and edit transactions in the inspect controller. Reuse the existing components for the controls and the shared placement utilities for new anchors. Preserve the dimensions of the active control across state changes, such as the Copied icon and text swap.
+
+Some install instructions describe older releases. Confirm a shortcut, control label, or behavior against the current source and tests before using it as a development requirement. The root README is the source for packaged README copies. [Build scripts](package.json)
+
+## Verify toolbar changes
+
+Build before testing source changes. Run a focused browser spec from the repo root. `E2E_ENVIRONMENT` selects the fixture and starts its server.
+
+```sh
+nr build
+E2E_ENVIRONMENT=vite-plus-development nr test:e2e:framework e2e/specs-panel.spec.ts
+```
+
+Run `nr test:unit` from `packages/react-grab` for unit coverage. Use the browser spec that exercises the interaction you are changing.
+
+| Change                                                    | Browser coverage                                                                                                                                                                                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docking, presses, shortcuts, and pausing                  | [Toolbar](packages/react-grab/e2e/toolbar.spec.ts) · [Toolbar actions](packages/react-grab/e2e/toolbar-actions.spec.ts) · [Hold to pause](packages/react-grab/e2e/hold-to-pause.spec.ts)                    |
+| Style, tokens, pinning, and viewport clearance            | [Style palette](packages/react-grab/e2e/specs-panel.spec.ts) · [Style changes](packages/react-grab/e2e/style-changes.spec.ts)                                                                               |
+| Copied feedback, focus, typing, and destination switching | [Pill prompt](packages/react-grab/e2e/pill-prompt.spec.ts) · [Copied pill target](packages/react-grab/e2e/copied-pill-hover-label.spec.ts) · [Agent session](packages/react-grab/e2e/agent-session.spec.ts) |
+| Camera, drawings, and frame behavior                      | [Screenshot capture](packages/react-grab/e2e/screenshot-capture.spec.ts) · [Annotations](packages/react-grab/e2e/annotations.spec.ts) · [Frames](packages/react-grab/e2e/iframe.spec.ts)                    |
+
+For placement changes, inspect the live control at a viewport edge and in a short viewport. Measure the anchor, button, and panel in CSS pixels. For motion changes, check the first visible state, the settled state, and reduced motion. For cursor or input routing changes, exercise a top-level element and a same-origin frame. Verify agent delivery with test listeners. Refresh a running host preview after rebuilding so it loads the bundle from this checkout.
+
 ## General Rules
 
 - MUST: Use @antfu/ni. Use `ni` to install, `nr SCRIPT_NAME` to run. `nun` to uninstall.
@@ -115,13 +160,14 @@ Run dev `packages/cli` with:
 npm_command=exec node packages/cli/dist/cli.js
 ```
 
-Run checks always before committing with:
+Run the following before committing.
 
 ```bash
-pnpm test # runs e2e tests
-pnpm lint
-pnpm typecheck # runs type checking
-pnpm format
+nr format
+nr build
+nr test
+nr lint
+nr typecheck
 ```
 
 ## Development instructions
@@ -130,7 +176,7 @@ This is a pnpm monorepo with `apps/` (playgrounds, sites, extensions) and `packa
 
 ### Build before test
 
-`pnpm build` must complete before `pnpm test` or `pnpm lint`. After modifying source files, always rebuild before running tests.
+`nr build` must complete before `nr test` or `nr lint`. After modifying source files, always rebuild before running tests.
 
 ### Approved build scripts
 
@@ -147,10 +193,10 @@ See root `package.json` scripts and `CONTRIBUTING.md` for the full list. Quick r
 - **Install**: `ni` (or `pnpm install`)
 - **Build**: `nr build` (or `pnpm build`)
 - **Dev watch**: `nr dev` (or `pnpm dev`) - watches core packages
-- **Test**: `pnpm test` - runs Playwright E2E + Vitest CLI tests
-- **Lint**: `pnpm lint` - oxlint on react-grab package
-- **Typecheck**: `pnpm typecheck` - tsc on react-grab package
-- **Format**: `pnpm format` - oxfmt
+- **Test** runs the package test scripts with `nr test`.
+- **Lint** runs Vite Plus lint with `nr lint`.
+- **Typecheck** runs the workspace type checks with `nr typecheck`.
+- **Format** runs Vite Plus formatting with `nr format`.
 - **CLI dev**: `npm_command=exec node packages/cli/dist/cli.js`
 - **Test app (Vite Plus)**: `pnpm --filter @react-grab/e2e-app-vite dev` (port 5175, lives in `apps/e2e-app-vite`)
 - **Test app (stock Vite)**: `pnpm --filter @react-grab/e2e-app-vite-upstream dev` (port 5181, lives in `apps/e2e-app-vite-upstream`)

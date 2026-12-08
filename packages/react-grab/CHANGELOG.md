@@ -1,5 +1,22 @@
 # react-grab
 
+## 0.2.0-vpk.27
+
+### Added
+
+- Open Style from the selection and Copied pill. The palette lists applied styles and identifies the selected design token in each value menu.
+- Send a grab directly to an agent session from its destination menu row.
+
+### Changed
+
+- The Copied pill shows a checkmark and confirmation text, then reveals the destination and unlocks the context field.
+- Use a shared Material Symbols Rounded icon set across the overlay, website, and browser extension.
+
+### Fixed
+
+- Keep the Style palette within the viewport and clear of its selection label.
+- Update tool cursors in same-origin frames, including the Butter preview.
+
 ## 0.2.0
 
 ### Minor Changes
