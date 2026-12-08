@@ -893,7 +893,7 @@ test.describe("Copied pill prompt", () => {
     await page.mouse.down();
     await page.mouse.up();
     await expect(getPillPrompt(reactGrab)).toHaveCount(1);
-    expect(await isPillPromptFocused(page)).toBe(true);
+    await expect(getPillPrompt(reactGrab)).toBeFocused();
 
     const pillPromptWrites = await submitPillPrompt(reactGrab, page, PROMPT_TEXT);
 

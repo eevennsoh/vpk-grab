@@ -144,7 +144,7 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
   const isPromptLocked = () => Boolean(props.showCopyFeedback && !props.value);
 
   const releaseFocus = () => {
-    if (!hasFocus) return;
+    if (!hasFocus && !textareaRef?.matches(":focus")) return;
     hasFocus = false;
     textareaRef?.blur();
     props.onFocusRelease?.();

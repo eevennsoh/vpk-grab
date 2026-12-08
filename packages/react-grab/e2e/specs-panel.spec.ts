@@ -1133,10 +1133,15 @@ test.describe("expanded specs and ratio lock", () => {
         : Number.NEGATIVE_INFINITY;
     };
     await expect.poll(toolbarClearance).toBeGreaterThanOrEqual(DROPDOWN_VIEWPORT_PADDING_PX - 1);
-    const button = await page.locator(STYLE_ACTION_SELECTOR).boundingBox();
-    const panel = await surface.boundingBox();
-    if (!button || !panel) throw new Error("Expected the Style button and palette");
-    expect(button.y - panel.y - panel.height).toBeCloseTo(DROPDOWN_ANCHOR_GAP_PX, 0);
+    await expect
+      .poll(async () => {
+        const [button, panel] = await Promise.all([
+          page.locator(STYLE_ACTION_SELECTOR).boundingBox(),
+          surface.boundingBox(),
+        ]);
+        return button && panel ? button.y - panel.y - panel.height : Number.NaN;
+      })
+      .toBeCloseTo(DROPDOWN_ANCHOR_GAP_PX, 0);
 
     await page.getByTestId("specs-box-button").evaluate((element) => {
       element.style.top = "110px";

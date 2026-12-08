@@ -450,7 +450,7 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
         onMouseEnter={() => props.onHoverChange?.(true)}
         onMouseLeave={() => props.onHoverChange?.(false)}
       >
-        <Show when={props.onOpenStyle && hadValidBounds()}>
+        <Show when={props.onOpenStyle && hadValidBounds() && !props.isDimmed}>
           <button
             type="button"
             data-react-grab-style-action

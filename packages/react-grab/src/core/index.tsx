@@ -4352,14 +4352,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
     });
 
     const styleTarget = createMemo(() => {
-      if (
-        !isEnabled() ||
-        isPaused() ||
-        isAnnotating() ||
-        isPromptMode() ||
-        isCopying() ||
-        isDragging()
-      )
+      if (!isEnabled() || isAnnotating() || isPromptMode() || isCopying() || isDragging())
         return null;
       void viewportVersion();
       const pill = copiedPill();
@@ -4576,13 +4569,14 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       onDismissChangesMenu: () => dismissChangesMenu(),
       onConfigureStyleChanges: (element) => configureStyleChanges(element),
       onOpenStyle: () => {
+        if (isPaused()) return;
         const element = styleTarget();
         if (!element) return;
         if (inspect.pinnedSpecsElement() === element) inspect.unpinSpecs();
         else openStyleEditor(element);
       },
       onPreviewStyle: () => {
-        if (inspect.pinnedSpecsElement() || isAnyPopoverOpen()) return;
+        if (isPaused() || inspect.pinnedSpecsElement() || isAnyPopoverOpen()) return;
         const element = styleTarget();
         if (element) openStylePreview(element);
       },
