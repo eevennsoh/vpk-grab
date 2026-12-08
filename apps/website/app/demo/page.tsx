@@ -1,4 +1,8 @@
-import { Plus, Settings } from "lucide-react";
+import {
+  ADD_ICON_PATHS,
+  SETTINGS_ICON_PATHS,
+  MaterialIcon,
+} from "@/components/icons/material-icon";
 import type { ReactNode } from "react";
 import { createPageMetadata } from "@/lib/metadata";
 import { PageHeader } from "@/components/page-header";
@@ -174,10 +178,10 @@ const DemoPage = () => {
           <Button variant="ghost">Ghost</Button>
           <Button variant="destructive">Destructive</Button>
           <Button size="icon" variant="outline" aria-label="Settings">
-            <Settings />
+            <MaterialIcon paths={SETTINGS_ICON_PATHS} />
           </Button>
           <Button variant="outline">
-            <Plus />
+            <MaterialIcon paths={ADD_ICON_PATHS} />
             New project
           </Button>
         </div>

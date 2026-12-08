@@ -1,4 +1,4 @@
-import { LoaderCircle } from "lucide-react";
+import { PROGRESS_ACTIVITY_ICON_PATHS, MaterialIcon } from "@/components/icons/material-icon";
 
 const SkeletonCard = () => (
   <div className="flex w-full flex-col gap-2.5 rounded-lg border border-line p-4">
@@ -29,7 +29,10 @@ export const LoadingStates = () => (
     <SkeletonCard />
     <div className="flex w-full flex-col gap-4 rounded-lg border border-line p-4">
       <div className="flex items-center gap-2 text-sm text-prose">
-        <LoaderCircle className="size-4 animate-spin text-brand" />
+        <MaterialIcon
+          paths={PROGRESS_ACTIVITY_ICON_PATHS}
+          className="size-4 animate-spin text-brand"
+        />
         Syncing workspace…
       </div>
       <IndeterminateBar />

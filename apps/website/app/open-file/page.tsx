@@ -1,13 +1,14 @@
 "use client";
 
 import { useQueryState, parseAsStringLiteral } from "nuqs";
-import { useState, useEffect, useCallback, Suspense, useRef, type ReactNode } from "react";
+import { useState, useEffect, useCallback, Suspense, useRef } from "react";
 import Link from "next/link";
-import { ChevronDown, ArrowUpRight } from "lucide-react";
-import { IconCursor } from "@/components/icons/icon-cursor";
-import { IconVSCode } from "@/components/icons/icon-vscode";
-import { IconZed } from "@/components/icons/icon-zed";
-import { IconWebStorm } from "@/components/icons/icon-webstorm";
+import {
+  CODE_ICON_PATHS,
+  KEYBOARD_ARROW_DOWN_ICON_PATHS,
+  NORTH_EAST_ICON_PATHS,
+  MaterialIcon,
+} from "@/components/icons/material-icon";
 import { Button } from "@/components/ui/button";
 import { GithubLink } from "@/components/github-link";
 import { cn } from "@/lib/utils";
@@ -18,14 +19,13 @@ type Editor = (typeof EDITOR_OPTIONS)[number];
 interface EditorOption {
   id: Editor;
   name: string;
-  icon: ReactNode;
 }
 
 const EDITORS: EditorOption[] = [
-  { id: "cursor", name: "Cursor", icon: <IconCursor width={16} height={16} /> },
-  { id: "vscode", name: "VS Code", icon: <IconVSCode /> },
-  { id: "zed", name: "Zed", icon: <IconZed /> },
-  { id: "webstorm", name: "WebStorm", icon: <IconWebStorm /> },
+  { id: "cursor", name: "Cursor" },
+  { id: "vscode", name: "VS Code" },
+  { id: "zed", name: "Zed" },
+  { id: "webstorm", name: "WebStorm" },
 ];
 
 const STORAGE_KEY = "react-grab-preferred-editor";
@@ -195,9 +195,10 @@ const OpenFileContent = () => {
               aria-expanded={isDropdownOpen}
               className="h-auto rounded-l-lg rounded-r-none px-4 py-2.5 text-label hover:text-ink aria-expanded:text-ink"
             >
-              <span className="opacity-70">{selectedEditor?.icon}</span>
+              <MaterialIcon paths={CODE_ICON_PATHS} size={18} isFilled className="opacity-70" />
               <span>{selectedEditor?.name}</span>
-              <ChevronDown
+              <MaterialIcon
+                paths={KEYBOARD_ARROW_DOWN_ICON_PATHS}
                 size={14}
                 className={cn("opacity-40 transition-transform", isDropdownOpen && "rotate-180")}
               />
@@ -218,7 +219,12 @@ const OpenFileContent = () => {
                         : "text-prose hover:bg-muted hover:text-label",
                     )}
                   >
-                    <span className="opacity-70">{editor.icon}</span>
+                    <MaterialIcon
+                      paths={CODE_ICON_PATHS}
+                      size={18}
+                      isFilled={preferredEditor === editor.id}
+                      className="opacity-70"
+                    />
                     <span>{editor.name}</span>
                   </Button>
                 ))}
@@ -235,7 +241,7 @@ const OpenFileContent = () => {
             className="h-auto rounded-l-none rounded-r-lg px-4 py-2.5 text-label hover:text-ink"
           >
             <span>Open</span>
-            <ArrowUpRight size={14} className="opacity-50" />
+            <MaterialIcon paths={NORTH_EAST_ICON_PATHS} size={14} className="opacity-50" />
           </Button>
         </div>
 
@@ -253,7 +259,11 @@ const OpenFileContent = () => {
         className="mt-8 gap-1.5 text-faint hover:text-prose"
       >
         <span>What is React Grab?</span>
-        <ChevronDown size={10} className={cn("transition-transform", isInfoOpen && "rotate-180")} />
+        <MaterialIcon
+          paths={KEYBOARD_ARROW_DOWN_ICON_PATHS}
+          size={10}
+          className={cn("transition-transform", isInfoOpen && "rotate-180")}
+        />
       </Button>
 
       {isInfoOpen && (

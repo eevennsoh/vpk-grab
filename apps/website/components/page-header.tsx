@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ARROW_BACK_ICON_PATHS, MaterialIcon } from "@/components/icons/material-icon";
 import type { ReactNode } from "react";
 import { GithubLink } from "@/components/github-link";
 
@@ -14,7 +14,7 @@ export const PageHeader = ({ title, subtitle }: PageHeaderProps) => (
       href="/"
       className="mb-3 inline-flex w-fit items-center gap-1.5 text-sm text-faint transition-colors hover:text-prose"
     >
-      <ArrowLeft size={13} />
+      <MaterialIcon paths={ARROW_BACK_ICON_PATHS} size={13} />
       vpk-grab
     </Link>
     <div className="flex items-center justify-between">

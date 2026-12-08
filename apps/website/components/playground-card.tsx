@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide-react";
+import { MORE_HORIZ_ICON_PATHS, MaterialIcon } from "@/components/icons/material-icon";
 import { PLAYGROUND_PROGRESS_PERCENT } from "@/lib/constants";
 import styles from "./playground-card.module.css";
 
@@ -32,7 +32,7 @@ export const PlaygroundCard = () => (
           aria-label="More actions"
           aria-haspopup="menu"
         >
-          <Ellipsis size={16} aria-hidden="true" />
+          <MaterialIcon paths={MORE_HORIZ_ICON_PATHS} size={16} />
         </button>
         <div className={styles.menu} role="menu" aria-label="Task actions">
           {PLAYGROUND_MENU_ITEMS.map((menuItem) => (

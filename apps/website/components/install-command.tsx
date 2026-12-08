@@ -1,6 +1,10 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import {
+  CHECK_ICON_PATHS,
+  CONTENT_COPY_ICON_PATHS,
+  MaterialIcon,
+} from "@/components/icons/material-icon";
 import { useState } from "react";
 import { COPY_FEEDBACK_MS, VPK_GRAB_AGENT_INSTALL_PROMPT } from "@/lib/constants";
 
@@ -29,7 +33,11 @@ export const InstallCommand = () => {
         onClick={copy}
         className="-m-2 shrink-0 p-2 text-faint transition-colors hover:text-ink"
       >
-        {copied ? <Check size={16} /> : <Copy size={16} />}
+        {copied ? (
+          <MaterialIcon paths={CHECK_ICON_PATHS} isFilled size={16} />
+        ) : (
+          <MaterialIcon paths={CONTENT_COPY_ICON_PATHS} size={16} />
+        )}
       </button>
       <span role="status" className="sr-only">
         {copied ? "Copied to clipboard" : ""}
