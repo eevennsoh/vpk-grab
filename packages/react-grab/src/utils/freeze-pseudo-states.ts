@@ -206,6 +206,7 @@ const collectFocusedElements = (): HTMLElement[] => {
   const focusedElements: HTMLElement[] = [];
   let current: Element | null = document.activeElement;
   while (current && current !== document.body) {
+    if (isReactGrabElement(current)) break;
     if (isHtmlElement(current)) {
       focusedElements.push(current);
     }

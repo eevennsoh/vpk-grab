@@ -118,7 +118,7 @@ test("the grab destination shows provider icons and holds its layout when switch
   await expect(pill.locator(":scope > div > svg")).toHaveCount(0);
   await expect(prompt).toBeDisabled();
   await expect(prompt).not.toBeFocused();
-  await expect(pill.locator(".completion-copied-label")).toHaveText("Copied");
+  await expect(pill.locator(".completion-copied-label")).toHaveText("Copied prompt");
   await expect(prompt).toBeEnabled();
   await expect(trigger.locator(".completion-checkmark")).toHaveCount(0);
   await expect(trigger.locator(".completion-destination-icon")).toHaveCSS("opacity", "1");

@@ -13,6 +13,7 @@ import {
   FADE_DURATION_MS,
   PAUSED_PAGE_LAYER_OPACITY,
   PANEL_SHADOW,
+  PROMPT_COPIED_STATUS_TEXT,
   VIEWPORT_MARGIN_PX,
   ARROW_CENTER_PERCENT,
   ARROW_LABEL_MARGIN_PX,
@@ -497,7 +498,7 @@ export const SelectionLabel: Component<SelectionLabelProps> = (props) => {
 
         <Show when={isCompletedStatus() && !props.error}>
           <CompletionView
-            statusText={props.statusText ?? "Copied"}
+            statusText={props.statusText ?? PROMPT_COPIED_STATUS_TEXT}
             availableWidth={Math.max(
               0,
               getLabelViewport().width - 2 * VIEWPORT_MARGIN_PX - styleActionSpace(),

@@ -119,7 +119,9 @@ const submitPillPrompt = async (reactGrab: ReactGrabPageObject, page: Page, prom
   const waitForClipboardWrites = await reactGrab.captureNextClipboardWrites();
   await page.keyboard.press("Enter");
   const clipboardWrites = await waitForClipboardWrites();
-  await expect(getCompletion(reactGrab).filter({ hasText: "Copied prompt" })).toHaveCount(1);
+  const promptPill = getCompletion(reactGrab).filter({ has: page.locator(PILL_PROMPT_SELECTOR) });
+  await expect(promptPill).toHaveCount(1);
+  await expect(promptPill).toContainText("Copied prompt");
   await expect(getCompletion(reactGrab).getByRole("button").last()).toHaveAccessibleName("Dismiss");
   return clipboardWrites;
 };
@@ -196,6 +198,35 @@ const addEdgeTarget = (page: Page) =>
     { edgeTargetId: EDGE_TARGET_ID, edgeTargetWidth: EDGE_TARGET_WIDTH_PX },
   );
 
+const COPIED_LABEL_SELECTOR = ".completion-copied-label";
+
+const recordCopiedLabels = (page: Page) =>
+  page.evaluate((selector) => {
+    const labels: string[] = [];
+    Reflect.set(window, "__copiedLabels", labels);
+    const shadowRoot = document.querySelector("[data-react-grab]")?.shadowRoot;
+    if (!shadowRoot) return;
+    const recordedLabels = new WeakSet<Element>();
+    // A MutationObserver rather than a requestAnimationFrame loop, because the
+    // overlay holds the page's animation-frame loops while it freezes the page.
+    // A label counts once it reaches a frame, so DOM states that never paint,
+    // such as the text copy just before the camera's capture starts, do not.
+    const record = () => {
+      const label = shadowRoot.querySelector(selector);
+      if (!label || recordedLabels.has(label)) return;
+      requestAnimationFrame(() => {
+        if (!label.isConnected || recordedLabels.has(label)) return;
+        recordedLabels.add(label);
+        labels.push(label.textContent ?? "");
+      });
+    };
+    new MutationObserver(record).observe(shadowRoot, { childList: true, subtree: true });
+    record();
+  }, COPIED_LABEL_SELECTOR);
+
+const readCopiedLabels = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [...(Reflect.get(window, "__copiedLabels") ?? [])]);
+
 const switchOnScreenshotToggle = async (page: Page) => {
   const screenshotToggle = page.locator(AUTO_SCREENSHOT_TOGGLE_SELECTOR);
   await screenshotToggle.click();
@@ -245,7 +276,7 @@ test.describe("Copied pill prompt", () => {
     expect(readMetadata(pillPromptWrites).entries[0]?.commentText).toBe(PROMPT_TEXT);
     const completion = getCompletion(reactGrab);
     await expect(completion).toHaveCount(1);
-    await expect(getPillPrompt(reactGrab)).toHaveCount(0);
+    await expect(getPillPrompt(reactGrab)).toHaveValue(PROMPT_TEXT);
     await expect(completion.locator(CAMERA_BUTTON_SELECTOR)).toHaveCount(1);
     await expect(completion.locator(MORE_OPTIONS_SELECTOR)).toHaveCount(0);
     expect(await isReactGrabActive(page)).toBe(true);
@@ -689,12 +720,12 @@ test.describe("Copied pill prompt", () => {
     await reactGrab.activate();
     await clickCopy(reactGrab, page, FIRST_TODO_SELECTOR);
     await submitPillPrompt(reactGrab, page, PROMPT_TEXT);
-    await expect(getCompletion(reactGrab)).toContainText("Copied prompt");
-    await expect(getPillPrompt(reactGrab)).toHaveCount(0);
-
-    await expect(getCompletion(reactGrab)).not.toContainText("Copied prompt");
-    await expect(getCompletion(reactGrab)).toContainText("Copied");
+    const copiedLabel = getCompletion(reactGrab).locator(".completion-copied-label");
+    await expect(copiedLabel).toHaveText("Copied prompt");
     const prompt = getPillPrompt(reactGrab);
+    await expect(prompt).toHaveValue(PROMPT_TEXT);
+
+    await expect(copiedLabel).toHaveCount(0);
     await expect(prompt).toHaveValue(PROMPT_TEXT);
     await expect(getCompletion(reactGrab).locator(CAMERA_BUTTON_SELECTOR)).toHaveCount(1);
 
@@ -705,6 +736,71 @@ test.describe("Copied pill prompt", () => {
     await getCompletion(reactGrab).locator(DISMISS_BUTTON_SELECTOR).click();
     await clickCopy(reactGrab, page, SECOND_TODO_SELECTOR);
     await expect(prompt).toHaveValue("");
+  });
+
+  test("each copy from the pill confirms what it copied", async ({ reactGrab, page }) => {
+    await reactGrab.activate();
+    await recordCopiedLabels(page);
+    const copiedLabel = getCompletion(reactGrab).locator(COPIED_LABEL_SELECTOR);
+    const expectConfirmations = async (labels: string[]) => {
+      await expect.poll(() => readCopiedLabels(page)).toEqual(labels);
+      await expect(copiedLabel).toHaveCount(0);
+    };
+    await clickCopy(reactGrab, page, FIRST_TODO_SELECTOR);
+    await expectConfirmations(["Copied prompt"]);
+
+    await page.keyboard.press(`${reactGrab.modifierKey}+Enter`);
+    await expect(copiedLabel).toHaveText("Copied image");
+    await expect(getPillPrompt(reactGrab)).toBeFocused();
+    await expect(getPillPrompt(reactGrab)).toHaveCSS("caret-color", "rgba(0, 0, 0, 0)");
+    await expectConfirmations(["Copied prompt", "Copied image"]);
+    await expect(getPillPrompt(reactGrab)).not.toHaveCSS("caret-color", "rgba(0, 0, 0, 0)");
+
+    await page.keyboard.press(`${reactGrab.modifierKey}+Enter`);
+    await expectConfirmations(["Copied prompt", "Copied image", "Copied prompt"]);
+
+    await submitPillPrompt(reactGrab, page, PROMPT_TEXT);
+    await expectConfirmations(["Copied prompt", "Copied image", "Copied prompt", "Copied prompt"]);
+    const prompt = getPillPrompt(reactGrab);
+    await expect(prompt).toHaveValue(PROMPT_TEXT);
+    expect(await isFocusInOverlay(page)).toBe(false);
+
+    await prompt.focus();
+    await page.keyboard.press(`${reactGrab.modifierKey}+Enter`);
+    await expectConfirmations([
+      "Copied prompt",
+      "Copied image",
+      "Copied prompt",
+      "Copied prompt",
+      "Copied image",
+    ]);
+    await page.keyboard.press(`${reactGrab.modifierKey}+Enter`);
+    await expectConfirmations([
+      "Copied prompt",
+      "Copied image",
+      "Copied prompt",
+      "Copied prompt",
+      "Copied image",
+      "Copied prompt",
+    ]);
+    await expect(prompt).toBeFocused();
+    await expect(prompt).toHaveValue(PROMPT_TEXT);
+    await expect(prompt).toHaveCSS("opacity", "1");
+  });
+
+  test("with the camera on, one confirmation covers the prompt and image", async ({
+    reactGrab,
+    page,
+  }) => {
+    await reactGrab.activate();
+    await switchOnScreenshotToggle(page);
+    await recordCopiedLabels(page);
+    await clickCopy(reactGrab, page, FIRST_TODO_SELECTOR);
+    const completion = getCompletion(reactGrab);
+    await expect(completion.locator(THUMBNAIL_SELECTOR)).toHaveCount(1);
+    await expect.poll(() => readCopiedLabels(page)).toEqual(["Copied prompt & image"]);
+    await expect(completion.locator(COPIED_LABEL_SELECTOR)).toHaveCount(0);
+    expect(await readCopiedLabels(page)).toEqual(["Copied prompt & image"]);
   });
 
   test("a failed prompt copy keeps the prompt for Retry", async ({ reactGrab, page }) => {

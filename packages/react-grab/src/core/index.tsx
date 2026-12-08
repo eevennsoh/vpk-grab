@@ -88,7 +88,6 @@ import {
   PAUSE_HOLD_KEY_CODE,
   AUTO_SCREENSHOT_TOOL_KEY,
   PROMPT_COPIED_STATUS_TEXT,
-  PROMPT_COPIED_FEEDBACK_MS,
   IMAGE_ONLY_COPIED_STATUS_TEXT,
   IMAGE_ONLY_SAVED_STATUS_TEXT,
   COMBINED_IMAGE_COPIED_STATUS_TEXT,
@@ -154,7 +153,6 @@ import type {
   ReactGrabAPI,
   ReactGrabState,
   SelectionLabelInstance,
-  PromptCopyTarget,
   ContextMenuActionContext,
   HierarchyState,
   HierarchyEntry,
@@ -1144,20 +1142,6 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       );
     };
 
-    // The field comes back once the copy lands, so another prompt can follow:
-    // straight away after a plain copy, and after a moment of "Copied with
-    // prompt" feedback after a prompt.
-    const restorePillPrompt = (instanceId: string, promptTarget: PromptCopyTarget) => {
-      const instance = store.labelInstances.find(
-        (labelInstance) => labelInstance.id === instanceId,
-      );
-      if (instance?.status !== "copied" || instance.promptTarget) return;
-      actions.patchLabelInstance(instanceId, {
-        promptTarget,
-        statusText: instance.thumbnailUrl ? COMBINED_IMAGE_COPIED_STATUS_TEXT : undefined,
-      });
-    };
-
     const recopyLabelElements = (instanceId: string, prompt?: string) => {
       actions.relinkLiveElements();
       const instance = store.labelInstances.find(
@@ -1170,21 +1154,16 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         return;
       }
       labelController.cancelScreenshotCapture(instanceId);
-      labelController.startPromptCopy(instanceId, prompt ? PROMPT_COPIED_STATUS_TEXT : undefined);
+      labelController.startPromptCopy(
+        instanceId,
+        promptTarget,
+        prompt ? PROMPT_COPIED_STATUS_TEXT : undefined,
+      );
       runLabeledCopy({
         primaryElement: promptTarget.primaryElement,
         targetElements: promptTarget.elements,
         labelInstanceIds: [instanceId],
         extraPrompt: prompt,
-        onComplete: () => {
-          if (!prompt) {
-            restorePillPrompt(instanceId, promptTarget);
-            return;
-          }
-          window.setTimeout(() => {
-            if (!disposed) restorePillPrompt(instanceId, promptTarget);
-          }, PROMPT_COPIED_FEEDBACK_MS);
-        },
       });
     };
 

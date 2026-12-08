@@ -14,6 +14,7 @@ import {
   DROPDOWN_VIEWPORT_PADDING_PX,
   SPECS_PANEL_FALLBACK_HEIGHT_PX,
   SPECS_CONTROL_ICON_SIZE_PX,
+  SPECS_PIN_ICON_SIZE_PX,
   SPECS_HEADER_HEIGHT_PX,
   SPECS_RATIO_CONNECTOR_GAP_PX,
   SPECS_RATIO_CONNECTOR_WIDTH_PX,
@@ -711,6 +712,7 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
                     title={props.isPinLocked ? "Unpin" : "Keep pinned"}
                     class={cn(
                       panelControlClass,
+                      "-me-1",
                       props.isPinLocked
                         ? "bg-[var(--rg-surface-hover)] text-[var(--rg-text-primary)]"
                         : "bg-transparent text-[var(--rg-text-secondary)]",
@@ -718,7 +720,7 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => props.onTogglePinLock()}
                   >
-                    <IconPin size={SPECS_CONTROL_ICON_SIZE_PX} isFilled={props.isPinLocked} />
+                    <IconPin size={SPECS_PIN_ICON_SIZE_PX} isFilled={props.isPinLocked} />
                   </button>
                 </Show>
               </span>

@@ -77,7 +77,11 @@ interface LabelController {
   ) => string[];
   updateAfterCopy: (instanceId: string, didSucceed: boolean, errorMessage?: string) => void;
   markRetrying: (instanceId: string) => void;
-  startPromptCopy: (instanceId: string, copiedStatusText: string | undefined) => void;
+  startPromptCopy: (
+    instanceId: string,
+    promptTarget: PromptCopyTarget,
+    copiedStatusText: string | undefined,
+  ) => void;
   setCopiedContent: (instanceId: string, copiedContent: string, copiedMetadata?: string) => void;
   setImage: (
     instanceId: string,
@@ -269,14 +273,20 @@ export const createLabelController = (
   // The status text waits for the copy to land: until then the pill shows the
   // in-progress view, which would read that text in place of its own.
   // A text copy replaces an image in the clipboard, so the image's thumbnail
-  // goes with it.
-  const startPromptCopy = (instanceId: string, copiedStatusText: string | undefined) => {
+  // goes with it. A submitted prompt hands the keyboard back to the page, so
+  // Escape and the arrow keys act on the page rather than the kept prompt.
+  const startPromptCopy = (
+    instanceId: string,
+    promptTarget: PromptCopyTarget,
+    copiedStatusText: string | undefined,
+  ) => {
     copiedStatusTextById.set(instanceId, copiedStatusText);
     revokeThumbnail(findInstance(instanceId));
     store.patchLabelInstance(instanceId, {
-      promptTarget: undefined,
+      promptTarget,
       thumbnailUrl: undefined,
       isImageOnlyCopy: undefined,
+      didSubmitPrompt: copiedStatusText !== undefined || undefined,
     });
     markRetrying(instanceId);
   };

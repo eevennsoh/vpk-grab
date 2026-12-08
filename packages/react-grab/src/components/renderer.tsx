@@ -162,7 +162,7 @@ export const ReactGrabRenderer: Component<ReactGrabRendererProps> = (props) => {
                   return (prompt: string) =>
                     props.onSubmitPromptInstance?.(currentInstance.id, prompt);
                 })()}
-                shouldFocusPrompt={props.shouldFocusInstancePrompt}
+                shouldFocusPrompt={props.shouldFocusInstancePrompt && !instance().didSubmitPrompt}
                 isGrabActive={props.isActive}
                 isDimmed={props.isPaused}
                 onPromptFocusRelease={props.onInstancePromptFocusRelease}

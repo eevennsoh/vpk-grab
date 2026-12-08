@@ -2612,7 +2612,7 @@ test.describe("Copied pill camera cancellation", () => {
         reactGrab,
         page,
       );
-      await titlePill.getByText("Copied", { exact: true }).click();
+      await titlePill.getByText("Copied prompt", { exact: true }).click();
       await todoPill.locator(CAMERA_BUTTON_SELECTOR).focus();
 
       await page.keyboard.press(activationKey);
