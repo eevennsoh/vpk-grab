@@ -1,10 +1,12 @@
 import {
+  createMemo,
   createSignal,
   createUniqueId,
   onCleanup,
   onMount,
   Show,
   splitProps,
+  untrack,
   type Component,
   type JSX,
 } from "solid-js";
@@ -26,6 +28,7 @@ import {
   CLIPBOARD_DESTINATION_LABEL,
   COMPLETION_COPY_FEEDBACK_HOLD_MS,
   COMPLETION_COPY_FEEDBACK_TRANSITION_MS,
+  TEXT_COPY_FEEDBACK_KEY,
   COMPLETION_DISMISS_ICON_SIZE_PX,
   COMPLETION_DISMISS_TOOLTIP_SHORTCUT,
   COMPLETION_MAX_WIDTH_PX,
@@ -141,7 +144,12 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
   let textareaRef: HTMLTextAreaElement | undefined;
   let hasFocus = false;
   const placeholder = () => props.placeholder ?? PILL_PROMPT_PLACEHOLDER;
-  const isPromptLocked = () => Boolean(props.showCopyFeedback && !props.value);
+  const isPromptLocked = () => Boolean(props.isLockedForFeedback && !props.value);
+  // A prompt kept from the last submit fades back in where the placeholder
+  // would, so this is read once per feedback rather than tracking typing.
+  const isRestoringPrompt = createMemo(() =>
+    Boolean(props.copyFeedbackKey && untrack(() => props.value)),
+  );
 
   const releaseFocus = () => {
     if (!hasFocus && !textareaRef?.matches(":focus")) return;
@@ -182,6 +190,11 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
           textContent={PILL_PROMPT_PLACEHOLDER}
         />
       </Show>
+      <span
+        aria-hidden="true"
+        class="invisible col-start-1 row-start-1 min-w-0 whitespace-nowrap text-[13px] leading-4 font-medium"
+        textContent={props.copiedLabel}
+      />
       <PromptTextarea
         ref={(element) => {
           textareaRef = element;
@@ -192,9 +205,10 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
         readOnly={props.readOnly}
         class={cn(
           "col-start-1 row-start-1 min-w-0",
-          props.showCopyFeedback
+          props.copyFeedbackKey
             ? "motion-safe:placeholder:text-transparent"
             : "placeholder:text-[var(--rg-text-secondary)]",
+          isRestoringPrompt() && "completion-prompt-placeholder",
         )}
         value={props.value}
         shouldFocusOnMount={props.shouldFocus && !isPromptLocked()}
@@ -204,19 +218,22 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
         onFocus={() => (hasFocus = true)}
         onBlur={() => (hasFocus = false)}
       />
-      <Show when={props.showCopyFeedback}>
+      <Show when={props.copyFeedbackKey} keyed>
         <span
           aria-hidden="true"
           class="pointer-events-none hidden col-start-1 row-start-1 min-w-0 select-none text-[13px] leading-4 font-medium motion-safe:grid [contain:inline-size]"
-          classList={{ invisible: Boolean(props.value) }}
+          classList={{ invisible: !isRestoringPrompt() && Boolean(props.value) }}
         >
-          <span class="completion-copied-label col-start-1 row-start-1 truncate text-[var(--rg-text-primary)]">
-            Copied
-          </span>
           <span
-            class="completion-prompt-placeholder col-start-1 row-start-1 truncate text-[var(--rg-text-secondary)]"
-            textContent={placeholder()}
+            class="completion-copied-label col-start-1 row-start-1 truncate text-[var(--rg-text-primary)]"
+            textContent={props.copiedLabel}
           />
+          <Show when={!isRestoringPrompt()}>
+            <span
+              class="completion-prompt-placeholder col-start-1 row-start-1 truncate text-[var(--rg-text-secondary)]"
+              textContent={placeholder()}
+            />
+          </Show>
         </span>
       </Show>
     </div>
@@ -321,27 +338,35 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
   const [isFading, setIsFading] = createSignal(false);
   const displayStatusText = () => (didCopy() ? "Copied" : props.statusText);
   const hasDestinationPicker = () => Boolean(props.onSubmitPrompt && props.prepareAgentGrab);
-  const [copyFeedbackFinished, setCopyFeedbackFinished] = createSignal(false);
-  const showCopyFeedback = () => hasDestinationPicker() && !copyFeedbackFinished();
+  // A copy that lands while the pill stays open (the swap shortcut's image)
+  // brings a new thumbnail, so each new image replays the copy feedback.
+  const copyFeedbackKey = createMemo<string>(
+    (previousKey) => props.thumbnailUrl ?? previousKey,
+    TEXT_COPY_FEEDBACK_KEY,
+  );
+  const mountedFeedbackKey = untrack(copyFeedbackKey);
+  const [finishedFeedbackKey, setFinishedFeedbackKey] = createSignal<string>();
+  const showCopyFeedback = () =>
+    hasDestinationPicker() && finishedFeedbackKey() !== copyFeedbackKey();
+  const activeCopyFeedbackKey = () => (showCopyFeedback() ? copyFeedbackKey() : undefined);
+  const isMountFeedback = () => showCopyFeedback() && copyFeedbackKey() === mountedFeedbackKey;
   let focusBeforeFeedback: Element | null = null;
   let shouldFocusAfterFeedback = false;
   const finishCopyFeedback = () => {
     if (!showCopyFeedback()) return;
-    setCopyFeedbackFinished(true);
+    setFinishedFeedbackKey(copyFeedbackKey());
     if (!shouldFocusAfterFeedback || choosing() || !promptTextareaRef?.isConnected) return;
+    shouldFocusAfterFeedback = false;
     const root = promptTextareaRef.getRootNode();
     if (root instanceof ShadowRoot && root.activeElement !== focusBeforeFeedback) return;
     focusInOverlay(promptTextareaRef, { preventScroll: true });
   };
   onMount(() => {
-    if (!hasDestinationPicker()) {
-      setCopyFeedbackFinished(true);
-      return;
-    }
+    if (!hasDestinationPicker()) return;
     shouldFocusAfterFeedback = Boolean(props.shouldFocusPrompt);
     const root = promptTextareaRef?.getRootNode();
     if (root instanceof ShadowRoot) focusBeforeFeedback = root.activeElement;
-    if (props.promptValue || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       finishCopyFeedback();
     }
   });
@@ -470,7 +495,7 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                   src={thumbnailUrl()}
                   alt=""
                   title={hasDestinationPicker() ? displayStatusText() : undefined}
-                  class="shrink-0 mr-1 rounded-[3px] object-cover border border-[var(--rg-border-subtle)]"
+                  class="shrink-0 -ml-1 mr-1 rounded-full object-cover border border-[var(--rg-border-subtle)]"
                   style={{
                     width: `${SCREENSHOT_THUMBNAIL_SIZE_PX}px`,
                     height: `${SCREENSHOT_THUMBNAIL_SIZE_PX}px`,
@@ -506,7 +531,15 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                 on:click={() => setChoosing((open) => !open)}
               >
                 <span aria-hidden="true" class="inline-grid shrink-0 place-items-center">
-                  <Show when={showCopyFeedback()}>
+                  <Show
+                    when={activeCopyFeedbackKey()}
+                    keyed
+                    fallback={
+                      <span class="completion-destination-icon col-start-1 row-start-1 inline-flex">
+                        <DestinationIcon sessionLabel={selectedAgentSession()?.label} isFilled />
+                      </span>
+                    }
+                  >
                     <span
                       class="completion-checkmark col-start-1 row-start-1 hidden text-[var(--rg-text-primary-85)] motion-safe:inline-flex"
                       on:animationend={finishCopyFeedback}
@@ -514,10 +547,10 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                     >
                       <IconCheck size={AGENT_DESTINATION_ICON_SIZE_PX} />
                     </span>
+                    <span class="completion-destination-icon col-start-1 row-start-1 inline-flex">
+                      <DestinationIcon sessionLabel={selectedAgentSession()?.label} isFilled />
+                    </span>
                   </Show>
-                  <span class="completion-destination-icon col-start-1 row-start-1 inline-flex">
-                    <DestinationIcon sessionLabel={selectedAgentSession()?.label} isFilled />
-                  </span>
                 </span>
                 <DisclosureChevron class={choosing() ? "rotate-180" : undefined} />
               </Button>
@@ -528,7 +561,9 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
                   shouldFocus={props.shouldFocusPrompt}
                   isGrabActive={props.isGrabActive}
                   placeholder={selectedAgentSession() ? "Message agent" : undefined}
-                  showCopyFeedback={showCopyFeedback()}
+                  copyFeedbackKey={activeCopyFeedbackKey()}
+                  copiedLabel={props.statusText}
+                  isLockedForFeedback={isMountFeedback()}
                   readOnly={sending()}
                   value={props.promptValue}
                   onValueChange={props.onPromptChange}

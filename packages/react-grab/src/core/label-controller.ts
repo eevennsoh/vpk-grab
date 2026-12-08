@@ -77,7 +77,11 @@ interface LabelController {
   ) => string[];
   updateAfterCopy: (instanceId: string, didSucceed: boolean, errorMessage?: string) => void;
   markRetrying: (instanceId: string) => void;
-  startPromptCopy: (instanceId: string, copiedStatusText: string | undefined) => void;
+  startPromptCopy: (
+    instanceId: string,
+    promptTarget: PromptCopyTarget,
+    copiedStatusText: string | undefined,
+  ) => void;
   setCopiedContent: (instanceId: string, copiedContent: string, copiedMetadata?: string) => void;
   setImage: (
     instanceId: string,
@@ -270,11 +274,15 @@ export const createLabelController = (
   // in-progress view, which would read that text in place of its own.
   // A text copy replaces an image in the clipboard, so the image's thumbnail
   // goes with it.
-  const startPromptCopy = (instanceId: string, copiedStatusText: string | undefined) => {
+  const startPromptCopy = (
+    instanceId: string,
+    promptTarget: PromptCopyTarget,
+    copiedStatusText: string | undefined,
+  ) => {
     copiedStatusTextById.set(instanceId, copiedStatusText);
     revokeThumbnail(findInstance(instanceId));
     store.patchLabelInstance(instanceId, {
-      promptTarget: undefined,
+      promptTarget,
       thumbnailUrl: undefined,
       isImageOnlyCopy: undefined,
     });

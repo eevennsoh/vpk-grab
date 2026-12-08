@@ -511,9 +511,10 @@ describe("createLabelController", () => {
     });
     controller.updateAfterCopy(instanceId, true);
 
-    controller.startPromptCopy(instanceId, "Copied prompt");
+    const promptTarget = { primaryElement: element, elements: [element] };
+    controller.startPromptCopy(instanceId, promptTarget, "Copied prompt");
     expect(labelInstances[0]).toMatchObject({ status: "copying", statusText: undefined });
-    expect(labelInstances[0]?.promptTarget).toBeUndefined();
+    expect(labelInstances[0]?.promptTarget).toBe(promptTarget);
 
     controller.updateAfterCopy(instanceId, false, "Failed to copy");
     expect(labelInstances[0]).toMatchObject({ status: "error", statusText: undefined });
@@ -533,7 +534,12 @@ describe("createLabelController", () => {
       () => labelInstances,
     );
     const firstInstanceId = controller.createInstance(LABEL_BOUNDS, "a", undefined, "copied");
-    controller.startPromptCopy(firstInstanceId, "Copied prompt");
+    const element = createAnchorElement(true);
+    controller.startPromptCopy(
+      firstInstanceId,
+      { primaryElement: element, elements: [element] },
+      "Copied prompt",
+    );
     controller.dismissInstance(firstInstanceId);
 
     const nextInstanceId = controller.createInstance(LABEL_BOUNDS, "b", undefined, "copying");

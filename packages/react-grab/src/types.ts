@@ -662,7 +662,9 @@ export interface PromptTextareaProps {
 
 export interface PillPromptProps {
   placeholder?: string;
-  showCopyFeedback?: boolean;
+  copyFeedbackKey?: string;
+  copiedLabel: string;
+  isLockedForFeedback?: boolean;
   value: string;
   onValueChange: (value: string) => void;
   readOnly?: boolean;

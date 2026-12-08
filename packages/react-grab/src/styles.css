@@ -218,12 +218,18 @@
 }
 
 @keyframes icon-loader-spin {
-  to {
-    transform: rotate(360deg);
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0.2;
   }
 }
 
-.icon-loader {
+.icon-loader-bar {
   animation: icon-loader-spin 0.5s linear infinite;
 }
 

@@ -245,11 +245,11 @@ test.describe("Copied pill prompt", () => {
     expect(readMetadata(pillPromptWrites).entries[0]?.commentText).toBe(PROMPT_TEXT);
     const completion = getCompletion(reactGrab);
     await expect(completion).toHaveCount(1);
-    await expect(getPillPrompt(reactGrab)).toHaveCount(0);
+    await expect(getPillPrompt(reactGrab)).toHaveValue(PROMPT_TEXT);
     await expect(completion.locator(CAMERA_BUTTON_SELECTOR)).toHaveCount(1);
     await expect(completion.locator(MORE_OPTIONS_SELECTOR)).toHaveCount(0);
     expect(await isReactGrabActive(page)).toBe(true);
-    expect(await isFocusInOverlay(page)).toBe(false);
+    expect(await isPillPromptFocused(page)).toBe(true);
   });
 
   test("the same pill stays on its anchor while the prompt is copied", async ({
@@ -689,12 +689,12 @@ test.describe("Copied pill prompt", () => {
     await reactGrab.activate();
     await clickCopy(reactGrab, page, FIRST_TODO_SELECTOR);
     await submitPillPrompt(reactGrab, page, PROMPT_TEXT);
-    await expect(getCompletion(reactGrab)).toContainText("Copied prompt");
-    await expect(getPillPrompt(reactGrab)).toHaveCount(0);
-
-    await expect(getCompletion(reactGrab)).not.toContainText("Copied prompt");
-    await expect(getCompletion(reactGrab)).toContainText("Copied");
+    const copiedLabel = getCompletion(reactGrab).locator(".completion-copied-label");
+    await expect(copiedLabel).toHaveText("Copied prompt");
     const prompt = getPillPrompt(reactGrab);
+    await expect(prompt).toHaveValue(PROMPT_TEXT);
+
+    await expect(copiedLabel).toHaveCount(0);
     await expect(prompt).toHaveValue(PROMPT_TEXT);
     await expect(getCompletion(reactGrab).locator(CAMERA_BUTTON_SELECTOR)).toHaveCount(1);
 
