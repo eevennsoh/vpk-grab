@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, Show, type Component } from "solid-js";
+import { createEffect, createSignal, on, Show, type Component } from "solid-js";
 import { SPECS_CONTROL_ICON_SIZE_PX, SPECS_INPUT_ATTRIBUTE } from "../../constants.js";
 import type { ElementSpecRow } from "../../types.js";
 import { cn } from "../../utils/cn.js";
@@ -102,15 +102,15 @@ export const SpecRow: Component<SpecRowProps> = (props) => {
       data-off={isOff() ? "" : undefined}
       data-overridden={hasOverride() ? "" : undefined}
       class={cn(
-        "group/row -mx-1 px-1 rounded-[4px]",
+        "group/row -mx-1 ps-1 rounded-[4px] break-inside-avoid grid grid-cols-1 gap-x-1.5",
         props.isSubRow && "ml-3",
         props.row.isApplied || hasOverride()
           ? "text-[var(--rg-text-primary)]"
           : "text-[var(--rg-text-secondary)] opacity-70",
-        props.isEditable && "hover:bg-[var(--rg-surface-hover)]",
+        props.isEditable ? "pe-0.5 hover:bg-[var(--rg-surface-hover)]" : "pe-1",
       )}
     >
-      <div class="flex items-center gap-1.5 h-[20px] text-[11px] leading-[18px]">
+      <div class="col-start-1 flex items-center gap-1.5 h-[20px] text-[11px] leading-[18px]">
         <Show
           when={isToggleable()}
           fallback={
@@ -145,7 +145,8 @@ export const SpecRow: Component<SpecRowProps> = (props) => {
           </button>
         </Show>
         <span
-          class={cn("shrink-0 font-mono", isOff() && "line-through")}
+          class={cn("min-w-0 truncate font-mono", isOff() && "line-through")}
+          title={props.row.label ?? props.row.property}
           textContent={props.row.label ?? props.row.property}
         />
         <Show when={props.onToggleExpanded}>
@@ -171,7 +172,7 @@ export const SpecRow: Component<SpecRowProps> = (props) => {
             />
           </button>
         </Show>
-        <span class="flex-1 min-w-2" />
+        <span class="flex-1 min-w-2" data-react-grab-spec-value-spacer />
         <Show when={props.row.swatchColor}>
           <span
             aria-hidden="true"
@@ -191,6 +192,7 @@ export const SpecRow: Component<SpecRowProps> = (props) => {
                     "min-w-0 font-mono tabular-nums overflow-hidden text-ellipsis whitespace-nowrap",
                     isOff() && "line-through",
                   )}
+                  title={props.row.value}
                   textContent={props.row.value}
                 />
               }
@@ -239,7 +241,9 @@ export const SpecRow: Component<SpecRowProps> = (props) => {
             }}
           />
         </Show>
-        <Show when={props.isEditable}>
+      </div>
+      <Show when={props.isEditable}>
+        <div class="col-start-2 row-start-1 flex items-center gap-1.5 h-[20px]">
           <button
             type="button"
             data-react-grab-spec-menu-trigger
@@ -267,18 +271,8 @@ export const SpecRow: Component<SpecRowProps> = (props) => {
               <IconReset size={10} />
             </button>
           </Show>
-        </Show>
-      </div>
-      <For each={props.row.tokens}>
-        {(token) => (
-          <div
-            data-react-grab-spec-token
-            class="pl-[15px] h-[14px] font-mono text-[10px] leading-[14px] text-[var(--rg-text-secondary)] overflow-hidden text-ellipsis whitespace-nowrap"
-            title={token}
-            textContent={token}
-          />
-        )}
-      </For>
+        </div>
+      </Show>
     </div>
   );
 };

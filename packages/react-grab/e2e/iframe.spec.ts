@@ -13,6 +13,35 @@ import {
 import { movePointerToLocatorCenter } from "./move-pointer-to-locator-center.js";
 
 test.describe("Iframe selection", () => {
+  test("tool cursors change inside a same-origin iframe", async ({ reactGrab }) => {
+    const page = reactGrab.page;
+    const target = page
+      .frameLocator("[data-testid='same-origin-iframe']")
+      .getByTestId("iframe-target");
+    const originalCursor = await target.evaluate((element) => getComputedStyle(element).cursor);
+    const action = (id: string) => page.locator(`[data-react-grab-toolbar-action="${id}"]`);
+
+    await action("annotate-pen").click();
+    await expect(target).toHaveCSS("cursor", /url.+crosshair$/);
+    const penCursor = await target.evaluate((element) => getComputedStyle(element).cursor);
+    await action("annotate-rectangle").click();
+    await expect(target).toHaveCSS("cursor", "crosshair");
+    await action("annotate-text").click();
+    await expect(target).toHaveCSS("cursor", /url.+text$/);
+
+    await action("copy").click();
+    const grabCursor = await target.evaluate((element) => getComputedStyle(element).cursor);
+    await page.keyboard.down("Shift");
+    await expect(target).toHaveCSS("cursor", /url.+crosshair$/);
+    const cameraCursor = await target.evaluate((element) => getComputedStyle(element).cursor);
+    expect(cameraCursor).not.toBe(penCursor);
+    await page.keyboard.up("Shift");
+    await expect(target).toHaveCSS("cursor", grabCursor);
+
+    await page.keyboard.press("Escape");
+    await expect(target).toHaveCSS("cursor", originalCursor);
+  });
+
   test("does not forward iframe resizes for a top-document selection", async ({ reactGrab }) => {
     await reactGrab.page.evaluate((zIndex) => {
       const targetElement = document.createElement("button");

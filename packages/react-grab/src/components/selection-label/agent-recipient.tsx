@@ -10,9 +10,12 @@ import { getVisualViewport } from "../../utils/get-visual-viewport.js";
 import { REACT_GRAB_ATTRIBUTE_NAME } from "../../utils/react-grab-attribute-name.js";
 import { trackDropdownPosition } from "../../utils/track-dropdown-position.js";
 import type { AgentSession, DropdownAnchor, OverlayDismissSource } from "../../types.js";
+import { SEND_ICON_PATHS } from "../../material-icon-paths.js";
 import { IconCheck } from "../icons/icon-check.js";
+import { MaterialIcon } from "../icons/material-icon.js";
 import { Menu, createMenuStore } from "../menu/index.js";
 import { AnchoredDropdownSurface } from "../ui/anchored-dropdown-surface.js";
+import { DestinationIcon } from "./destination-icon.js";
 
 interface AgentRecipientProps {
   trigger: HTMLButtonElement;
@@ -23,6 +26,7 @@ interface AgentRecipientProps {
   loading: boolean;
   preferredId?: string;
   onSelect: (session?: AgentSession) => void;
+  onSend: (session: AgentSession) => void;
   onDismiss: (source: OverlayDismissSource) => void;
 }
 
@@ -37,7 +41,11 @@ export const AgentRecipient: Component<AgentRecipientProps> = (props) => {
   const [anchor, setAnchor] = createSignal<DropdownAnchor | null>(null);
   const [width, setWidth] = createSignal(AGENT_MENU_WIDTH_PX);
   const [maxHeight, setMaxHeight] = createSignal(AGENT_MENU_MAX_HEIGHT_PX);
-  const menu = createMenuStore({ keyboardNavigation: true, requirePointerMove: true });
+  const menu = createMenuStore({
+    keyboardNavigation: true,
+    requirePointerMove: true,
+    getHighlightTarget: (item) => item.closest<HTMLElement>("[data-react-grab-agent-row]") ?? item,
+  });
   let list: HTMLDivElement | undefined;
   let lastPanelHeight = 0;
   const getAnchor = (): DropdownAnchor | null => {
@@ -141,10 +149,13 @@ export const AgentRecipient: Component<AgentRecipientProps> = (props) => {
                       class="gap-2 px-3 py-1.5"
                       onSelect={() => props.onSelect(undefined)}
                     >
-                      <Menu.Label
-                        textContent="Copy to clipboard only"
-                        class="text-[var(--rg-text-primary)]"
-                      />
+                      <span class="flex min-w-0 flex-1 items-center gap-2">
+                        <DestinationIcon isFilled={!props.selected} />
+                        <Menu.Label
+                          textContent="Copy to clipboard"
+                          class="text-[var(--rg-text-primary)]"
+                        />
+                      </span>
                       <Show when={!props.selected}>
                         <IconCheck size={14} class="shrink-0 text-[var(--rg-text-primary)]" />
                       </Show>
@@ -163,32 +174,57 @@ export const AgentRecipient: Component<AgentRecipientProps> = (props) => {
                         </div>
                       }
                     >
-                      <div class="px-3 pt-1 pb-0.5 text-[11px] leading-4 text-[var(--rg-text-secondary)]">
-                        Send to agent
-                      </div>
+                      <div class="overlay-section-label px-3 pt-1 pb-0.5">Send to agent</div>
                       <For each={orderedSessions()}>
-                        {(session) => (
-                          <Menu.Item
-                            value={session.id}
-                            role="menuitemradio"
-                            checked={session.id === props.selected?.id}
-                            class="gap-2 px-3 py-1.5"
-                            onSelect={() => props.onSelect(session)}
-                          >
-                            <span class="flex min-w-0 flex-col items-start">
-                              <Menu.Label
-                                class="max-w-full truncate text-[var(--rg-text-primary)]"
-                                textContent={session.label}
-                              />
-                              <span class="max-w-full truncate text-[11px] leading-4 text-[var(--rg-text-secondary)]">
-                                {session.worktree} · {session.id.slice(0, 6)}
-                              </span>
-                            </span>
-                            <Show when={session.id === props.selected?.id}>
-                              <IconCheck size={14} class="shrink-0 text-[var(--rg-text-primary)]" />
-                            </Show>
-                          </Menu.Item>
-                        )}
+                        {(session) => {
+                          const details = `${session.worktree} · ${session.id.slice(0, 6)}`;
+                          return (
+                            <div
+                              role="presentation"
+                              data-react-grab-agent-row
+                              class="grid grid-cols-1 items-center"
+                            >
+                              <Menu.Item
+                                value={session.id}
+                                role="menuitemradio"
+                                checked={session.id === props.selected?.id}
+                                class="col-start-1 row-start-1 min-w-0 gap-2 py-1.5 ps-3 pe-11"
+                                onSelect={() => props.onSelect(session)}
+                              >
+                                <span class="flex min-w-0 flex-1 items-center gap-2">
+                                  <DestinationIcon
+                                    sessionLabel={session.label}
+                                    isFilled={session.id === props.selected?.id}
+                                  />
+                                  <span class="flex min-w-0 flex-col items-start">
+                                    <Menu.Label
+                                      class="max-w-full truncate text-[var(--rg-text-primary)]"
+                                      textContent={session.label}
+                                    />
+                                    <span
+                                      class="max-w-full truncate text-[11px] leading-4 text-[var(--rg-text-secondary)]"
+                                      textContent={details}
+                                    />
+                                  </span>
+                                </span>
+                                <Show when={session.id === props.selected?.id}>
+                                  <IconCheck
+                                    size={14}
+                                    class="shrink-0 text-[var(--rg-text-primary)]"
+                                  />
+                                </Show>
+                              </Menu.Item>
+                              <Menu.Item
+                                value={`send:${session.id}`}
+                                label={`Send to ${session.label} (${details})`}
+                                class="col-start-1 row-start-1 me-2 size-6! justify-center! justify-self-end rounded-md p-0! text-[var(--rg-text-secondary)] hover:bg-[var(--rg-surface-active)] hover:text-[var(--rg-text-primary)] focus-visible:border focus-visible:border-solid focus-visible:border-current focus-visible:text-[var(--rg-text-primary)]"
+                                onSelect={() => props.onSend(session)}
+                              >
+                                <MaterialIcon paths={SEND_ICON_PATHS} isFilled />
+                              </Menu.Item>
+                            </div>
+                          );
+                        }}
                       </For>
                     </Show>
                   </Menu.List>

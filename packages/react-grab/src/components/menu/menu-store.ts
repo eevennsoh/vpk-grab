@@ -15,6 +15,7 @@ interface CreateMenuStoreOptions {
   // `onValueChange` instead of mutating internal state.
   value?: Accessor<string | null>;
   onValueChange?: (value: string | null) => void;
+  getHighlightTarget?: (item: HTMLButtonElement) => HTMLElement;
   highlight?: {
     topCornerRadiusPx?: number;
     bottomCornerRadiusPx?: number;
@@ -55,7 +56,8 @@ export const createMenuStore = (options: CreateMenuStoreOptions = {}): MenuStore
       }
       const registration = itemsByValue.get(value);
       if (registration) {
-        highlight.updateHighlight(registration.element);
+        const item = registration.element;
+        highlight.updateHighlight(options.getHighlightTarget?.(item) ?? item);
       } else {
         highlight.clearHighlight();
       }

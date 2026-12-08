@@ -20,20 +20,30 @@ const nestedDeclarations = (cssText: string): FakeRule => ({ style: { cssText } 
 const collect = (rules: FakeRule[]) => collectTokenRules(rules as unknown as Iterable<CSSRule>);
 
 describe("collectTokenRules", () => {
-  it("keeps only the declarations written with a custom property", () => {
+  it("keeps literals alongside declarations written with custom properties", () => {
     expect(
       collect([styleRule(".card", "display: flex; padding: calc(var(--space) * 3); gap: 4px;")]),
     ).toEqual([
       {
         selector: ".card",
         hoverlessSelector: null,
-        declarations: [{ property: "padding", value: "calc(var(--space) * 3)" }],
+        declarations: [
+          { property: "display", value: "flex" },
+          { property: "padding", value: "calc(var(--space) * 3)" },
+          { property: "gap", value: "4px" },
+        ],
       },
     ]);
   });
 
-  it("skips rules that name no custom property", () => {
-    expect(collect([styleRule(".card", "display: flex; gap: 4px;")])).toEqual([]);
+  it("keeps literal-only rules and skips empty declarations", () => {
+    expect(collect([styleRule(".card", "gap: 4px;"), styleRule(".empty", "")])).toEqual([
+      {
+        selector: ".card",
+        hoverlessSelector: null,
+        declarations: [{ property: "gap", value: "4px" }],
+      },
+    ]);
   });
 
   it("walks into layers and media rules", () => {

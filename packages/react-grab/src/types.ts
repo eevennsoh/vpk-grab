@@ -650,6 +650,7 @@ export interface PromptTextareaProps {
   ref?: (element: HTMLTextAreaElement) => void;
   class?: string;
   value: string;
+  disabled?: boolean;
   readOnly?: boolean;
   shouldFocusOnMount?: boolean;
   isSingleLine?: boolean;
@@ -661,6 +662,7 @@ export interface PromptTextareaProps {
 
 export interface PillPromptProps {
   placeholder?: string;
+  showCopyFeedback?: boolean;
   value: string;
   onValueChange: (value: string) => void;
   readOnly?: boolean;
@@ -687,6 +689,13 @@ export interface SelectionLabelProps {
   onInputChange?: (value: string) => void;
   onSubmit?: () => void;
   onOpen?: () => void;
+  onOpenStyle?: () => void;
+  onPreviewStyle?: () => void;
+  onLeaveStylePreview?: (relatedTarget: EventTarget | null) => void;
+  onStyleAnchorChange?: (bounds: Rect | null) => void;
+  isStyleOpen?: boolean;
+  isStyleSelected?: boolean;
+  stylePanelId?: string;
   onDismiss?: () => void;
   onDismissPill?: (event: MouseEvent) => void;
   selectionLabelShakeCount?: number;
@@ -832,7 +841,6 @@ export interface ElementSpecRow {
   value: string;
   isApplied: boolean;
   swatchColor?: string;
-  tokens?: string[];
   override?: StyleOverrideState;
   children?: ElementSpecRow[];
   label?: string;
@@ -900,12 +908,8 @@ export interface ElementSpecSection {
   rows: ElementSpecRow[];
 }
 
-export interface GroupedSpecRows {
+export interface ElementSpecs {
   appliedRows: ElementSpecRow[];
-  sections: ElementSpecSection[];
-}
-
-export interface ElementSpecs extends GroupedSpecRows {
   tagName: string;
   width: number;
   height: number;
@@ -948,6 +952,12 @@ export interface ElementRedlines {
 export type SpecsPanelCorner = "top-right" | "top-left" | "bottom-right" | "bottom-left";
 
 export interface InspectRendererState {
+  specsElement: Accessor<Element | null>;
+  specsComponentName: Accessor<string | undefined>;
+  isStyleOpen: Accessor<boolean>;
+  shouldAnchorStylePanel: Accessor<boolean>;
+  isStyleButtonPreview: Accessor<boolean>;
+  stylePillId: Accessor<string | undefined>;
   isSpecsEnabled: Accessor<boolean>;
   isRedlinesEnabled: Accessor<boolean>;
   isAutoScreenshotEnabled: Accessor<boolean>;
@@ -973,6 +983,7 @@ export interface InspectRendererState {
   getPreviewAnnotationText: (annotationText: AnnotationText) => AnnotationText;
   annotationTransformLabel: Accessor<AnnotationTransformLabel | null>;
   isSpecsPinned: Accessor<boolean>;
+  pinnedSpecsCursor: Accessor<Position | null>;
   isSpecsPinLocked: Accessor<boolean>;
   styleOverridesVersion: Accessor<number>;
   styleChangeCount: Accessor<number>;
@@ -984,6 +995,9 @@ export interface InspectRendererState {
   onToggleChangesMenu: () => void;
   onDismissChangesMenu: () => void;
   onConfigureStyleChanges: (element: Element) => void;
+  onOpenStyle: () => void;
+  onPreviewStyle: () => void;
+  onLeaveStylePreview: (relatedTarget: EventTarget | null) => void;
   onToggleSpecs: () => void;
   onToggleRedlines: () => void;
   onToggleAutoScreenshot: () => void;

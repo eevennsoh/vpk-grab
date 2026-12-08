@@ -9,6 +9,7 @@ interface MenuItemProps {
   // attribute should read as something else (e.g. a human label).
   dataId?: string;
   role?: "menuitem" | "menuitemradio";
+  label?: string;
   disabled?: boolean;
   checked?: boolean;
   class?: string;
@@ -50,6 +51,8 @@ export const MenuItem: Component<MenuItemProps> = (props) => {
       data-react-grab-menu-item={props.dataId ?? registeredValue}
       type="button"
       role={role()}
+      aria-label={props.label}
+      title={props.label}
       aria-checked={role() === "menuitemradio" ? Boolean(props.checked) : undefined}
       aria-disabled={Boolean(props.disabled)}
       tabindex={store.keyboardNavigation ? (isActive() ? 0 : -1) : undefined}

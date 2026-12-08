@@ -5,7 +5,7 @@ import { loadInspectSettings, saveInspectSettings } from "../src/utils/inspect-s
 afterEach(() => vi.unstubAllGlobals());
 
 describe("loadInspectSettings annotation color", () => {
-  it("falls back from removed Blue to Red at the read boundary", () => {
+  it("falls back from removed Blue to Red and restores the stored Style toggle", () => {
     vi.stubGlobal("localStorage", {
       getItem: () => JSON.stringify({ annotationColor: "#0d99ff", isSpecsEnabled: true }),
     });
@@ -46,17 +46,17 @@ describe("loadInspectSettings screenshot toggle", () => {
 });
 
 describe("saveInspectSettings screenshot toggle", () => {
-  it("stores the choice beside Specs and Spacing", () => {
+  it("stores the choice beside Style and Spacing", () => {
     const setItem = vi.fn();
     vi.stubGlobal("localStorage", { setItem });
     saveInspectSettings({
-      isSpecsEnabled: false,
+      isSpecsEnabled: true,
       isRedlinesEnabled: true,
       isAutoScreenshotEnabled: true,
       annotationColor: ANNOTATION_RED_COLOR,
     });
     expect(JSON.parse(setItem.mock.calls[0][1])).toEqual({
-      isSpecsEnabled: false,
+      isSpecsEnabled: true,
       isRedlinesEnabled: true,
       isAutoScreenshotEnabled: true,
       annotationColor: ANNOTATION_RED_COLOR,

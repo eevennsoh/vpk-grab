@@ -4,19 +4,26 @@ import {
   createSignal,
   Index,
   on,
+  onCleanup,
   Show,
   untrack,
   type Component,
 } from "solid-js";
 import {
+  DROPDOWN_ANCHOR_GAP_PX,
+  DROPDOWN_VIEWPORT_PADDING_PX,
   SPECS_PANEL_FALLBACK_HEIGHT_PX,
   SPECS_CONTROL_ICON_SIZE_PX,
   SPECS_HEADER_HEIGHT_PX,
+  SPECS_RATIO_CONNECTOR_GAP_PX,
+  SPECS_RATIO_CONNECTOR_WIDTH_PX,
+  SPECS_RATIO_CONTROL_HIT_PADDING_PX,
+  SPECS_RATIO_CONTROL_OFFSET_PX,
+  SPECS_RATIO_CONTROL_SPACE_PX,
   SPECS_SECTION_TITLE_HEIGHT_PX,
-  SPECS_SEPARATOR_HEIGHT_PX,
   SPECS_ROW_HEIGHT_PX,
-  SPECS_TOKEN_HEIGHT_PX,
   SPECS_FOOTER_HEIGHT_PX,
+  SPECS_PANEL_CURSOR_GAP_PX,
   SPECS_PANEL_MARGIN_PX,
   SPECS_PANEL_WIDTH_PX,
   Z_INDEX_OVERLAY,
@@ -30,6 +37,7 @@ import type {
   SpecValueOption,
   StyleChangeRunner,
 } from "../../types.js";
+import { clampToViewport } from "../../utils/clamp-to-viewport.js";
 import { cn } from "../../utils/cn.js";
 import { createElementBounds } from "../../utils/create-element-bounds.js";
 import { getElementComputedStyle } from "../../utils/get-element-computed-style.js";
@@ -40,6 +48,7 @@ import { getElementSpecs } from "../../utils/get-element-specs.js";
 import { getSpecsPanelCorner } from "../../utils/get-specs-panel-corner.js";
 import { getToolCycleDirection } from "../../utils/get-tool-cycle-direction.js";
 import { getVisualViewport } from "../../utils/get-visual-viewport.js";
+import { nativeCancelAnimationFrame, nativeRequestAnimationFrame } from "../../utils/native-raf.js";
 import { overlayBoundsToRect } from "../../utils/overlay-bounds-to-rect.js";
 import {
   canOverrideStyles,
@@ -55,14 +64,21 @@ import { SpecRow } from "./spec-row.js";
 import { SpecValueMenu } from "./spec-value-menu.js";
 
 interface SpecsPanelProps {
+  id: string;
   element: Element | null;
+  anchorBounds: Rect | null;
+  selectionLabelBounds: Rect | null;
+  toolbarElement?: HTMLDivElement;
   componentName?: string;
   measureTarget: Element | null;
   pointer: Position;
   viewportVersion: number;
   styleOverridesVersion: number;
   isPinned: boolean;
+  pinnedCursor: Position | null;
   isPinLocked: boolean;
+  isButtonPreview: boolean;
+  onLeaveStylePreview: (relatedTarget: EventTarget | null) => void;
   onHoverChange: (isHovered: boolean) => void;
   onEngagedChange: (isEngaged: boolean) => void;
   onTogglePinLock: () => void;
@@ -79,36 +95,25 @@ const estimateRowsHeight = (rows: ElementSpecRow[], expanded: ReadonlySet<string
     (totalHeight, row) =>
       totalHeight +
       SPECS_ROW_HEIGHT_PX +
-      (row.tokens?.length ?? 0) * SPECS_TOKEN_HEIGHT_PX +
-      (row.property === "width" ? SPECS_ROW_HEIGHT_PX : 0) +
       (expanded.has(row.property) ? estimateRowsHeight(row.children ?? [], expanded) : 0),
     0,
   );
 
 const estimateSingleColumnHeight = (specs: ElementSpecs, expanded: ReadonlySet<string>): number =>
-  specs.sections.reduce(
-    (totalHeight, section) =>
-      totalHeight + SPECS_SECTION_TITLE_HEIGHT_PX + estimateRowsHeight(section.rows, expanded),
-    SPECS_HEADER_HEIGHT_PX +
-      SPECS_FOOTER_HEIGHT_PX +
-      SPECS_SECTION_TITLE_HEIGHT_PX +
-      SPECS_SEPARATOR_HEIGHT_PX +
-      estimateRowsHeight(specs.appliedRows, expanded),
-  );
-
-const sectionTitleClass =
-  "m-0 pt-2 pb-0.5 text-[10px] leading-[14px] font-semibold uppercase tracking-[0.06em] text-[var(--rg-text-secondary)]";
+  SPECS_HEADER_HEIGHT_PX +
+  SPECS_FOOTER_HEIGHT_PX +
+  SPECS_SECTION_TITLE_HEIGHT_PX +
+  estimateRowsHeight(specs.appliedRows, expanded);
 
 const panelControlClass =
   "flex items-center justify-center size-5 m-0 p-0 border-0 rounded-[5px] cursor-pointer hover:bg-[var(--rg-surface-hover)]";
 
 const [expandedProperties, setExpandedProperties] = createSignal(new Set<string>());
 
-// Click-through while it follows the hover: the panel answers "what is applied
-// here" for whatever is under the pointer, including UI that only exists while
-// hovered, so it may not ask for the pointer. Holding Shift pins it to the
-// element it is showing; only then does it take the pointer, and its rows
-// become editable.
+// A keyboard preview leaves the pointer free to inspect the page, including
+// UI that only exists while hovered. A preview from the Style button can take
+// the pointer so it stays open and can be scrolled. Holding Shift or clicking
+// Style pins the palette to its element and makes the rows editable.
 export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
   let panelRef: HTMLDivElement | undefined;
   const ratioLock = createMemo(
@@ -123,8 +128,8 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
   const openValueMenu = () => (isEditable() ? requestedValueMenu() : null);
   const [hasFocusWithin, setHasFocusWithin] = createSignal(false);
 
-  // The applied group as it stood when the panel was pinned. Rows do not move
-  // while it is pinned; an edited lower row joins the group the next time.
+  // Freeze the applied rows while the panel is pinned so an edit cannot move
+  // the row under the pointer.
   let frozenElement: Element | null = null;
   const frozenAppliedProperties = createMemo<string[] | null>((previousProperties) => {
     const element = props.element;
@@ -139,17 +144,13 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
 
   const specs = createMemo(() => {
     void props.styleOverridesVersion;
-    return props.element
-      ? getElementSpecs(props.element, frozenAppliedProperties(), expandedProperties())
-      : null;
+    return props.element ? getElementSpecs(props.element, frozenAppliedProperties()) : null;
   });
 
   const isEditable = () =>
     props.isPinned && props.element !== null && canOverrideStyles(props.element);
-  const hasOverrides = () =>
-    specs()?.appliedRows.some((row) => row.override) ||
-    specs()?.sections.some((section) => section.rows.some((row) => row.override)) ||
-    false;
+  const appliedRows = () => specs()?.appliedRows ?? [];
+  const hasOverrides = () => appliedRows().some((row) => row.override);
 
   createEffect(
     on(
@@ -159,15 +160,10 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
     ),
   );
 
-  const allRows = () => {
-    const currentSpecs = specs();
-    return currentSpecs
-      ? [...currentSpecs.appliedRows, ...currentSpecs.sections.flatMap((section) => section.rows)]
-      : [];
-  };
   const shorthandRow = (row: ElementSpecRow) =>
-    allRows().find((parent) => parent.children?.some((child) => child.property === row.property)) ??
-    row;
+    appliedRows().find((parent) =>
+      parent.children?.some((child) => child.property === row.property),
+    ) ?? row;
 
   const toggleRow = (row: ElementSpecRow) => {
     const element = props.element;
@@ -183,7 +179,7 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
       if (!isRatioLocked() || (row.property !== "width" && row.property !== "height"))
         return setStyleOverrideValue(element, row, value, token, shorthandRow(row));
       const pairedProperty = row.property === "width" ? "height" : "width";
-      const pairedRow = allRows().find((candidate) => candidate.property === pairedProperty);
+      const pairedRow = appliedRows().find((candidate) => candidate.property === pairedProperty);
       const previousSize = getElementLayoutSize(element);
       if (!setStyleOverrideValue(element, row, value, token, shorthandRow(row))) return false;
       if (!pairedRow) return true;
@@ -242,7 +238,7 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
     const currentSpecs = specs();
     if (!menu || !currentSpecs) return null;
     return (
-      allRows()
+      appliedRows()
         .flatMap((row) => [row, ...(row.children ?? [])])
         .find((row) => row.property === menu.property) ?? null
     );
@@ -305,49 +301,237 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
       <Show when={expandedProperties().has(row().property)}>
         <Index each={row().children}>{(child) => renderValueRow(child, row)}</Index>
       </Show>
-      <Show when={row().property === "width"}>
-        <button
-          type="button"
-          data-react-grab-specs-ratio-lock
-          disabled={!isEditable()}
-          aria-label={
-            isRatioLocked() ? "Unlock width and height ratio" : "Lock width and height ratio"
-          }
-          title={isRatioLocked() ? "Unlock width and height ratio" : "Lock width and height ratio"}
-          aria-pressed={isRatioLocked()}
-          class={cn(
-            panelControlClass,
-            "ml-auto",
-            isRatioLocked()
-              ? "bg-[var(--rg-surface-hover)] text-[var(--rg-text-primary)]"
-              : "bg-transparent text-[var(--rg-text-secondary)]",
-          )}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => ratioLock()[1]((previous) => !previous)}
-        >
-          <IconLink size={SPECS_CONTROL_ICON_SIZE_PX} />
-        </button>
-      </Show>
     </>
   );
+
+  const renderAppliedRow = (row: () => ElementSpecRow, rowIndex: number) => {
+    const pairedHeight = () => {
+      const nextRow = appliedRows()[rowIndex + 1];
+      return row().property === "width" && nextRow?.property === "height" ? nextRow : undefined;
+    };
+
+    return (
+      <Show when={row().property !== "height" || appliedRows()[rowIndex - 1]?.property !== "width"}>
+        <Show when={pairedHeight()} fallback={renderRow(row)}>
+          {(heightRow) => (
+            <div
+              data-react-grab-specs-dimensions
+              class="relative break-inside-avoid"
+              style={{
+                "--rg-specs-ratio-icon-size": `${SPECS_CONTROL_ICON_SIZE_PX}px`,
+                "--rg-specs-ratio-control-offset": `${SPECS_RATIO_CONTROL_OFFSET_PX}px`,
+                "--rg-specs-ratio-control-space": `${SPECS_RATIO_CONTROL_SPACE_PX}px`,
+                "--rg-specs-ratio-control-hit-padding": `${SPECS_RATIO_CONTROL_HIT_PADDING_PX}px`,
+                "--rg-specs-ratio-connector-width": `${SPECS_RATIO_CONNECTOR_WIDTH_PX}px`,
+                "--rg-specs-ratio-connector-height": `${SPECS_ROW_HEIGHT_PX / 2}px`,
+                "--rg-specs-ratio-connector-gap": `${SPECS_RATIO_CONNECTOR_GAP_PX}px`,
+              }}
+            >
+              {renderValueRow(row)}
+              <button
+                type="button"
+                data-react-grab-specs-ratio-lock
+                disabled={!isEditable()}
+                hidden={!isEditable() && !isRatioLocked()}
+                aria-label="Lock width and height ratio"
+                title={
+                  isRatioLocked() ? "Unlock width and height ratio" : "Lock width and height ratio"
+                }
+                aria-pressed={isRatioLocked()}
+                class="m-0 flex h-6 items-center justify-end rounded-[5px] border-0 bg-transparent p-0 text-[var(--rg-specs-ratio-color)] enabled:cursor-pointer aria-pressed:text-[var(--rg-accent)]"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => ratioLock()[1]((previous) => !previous)}
+              >
+                <IconLink size={SPECS_CONTROL_ICON_SIZE_PX} isFilled={isRatioLocked()} />
+              </button>
+              {renderValueRow(heightRow)}
+            </div>
+          )}
+        </Show>
+      </Show>
+    );
+  };
 
   const viewport = createMemo(() => {
     void props.viewportVersion;
     return getVisualViewport();
   });
 
+  const [toolbarLayoutVersion, setToolbarLayoutVersion] = createSignal(0);
+  createEffect(
+    on(
+      () => props.toolbarElement,
+      (toolbarElement) => {
+        if (!toolbarElement) return;
+        let frameId: number | undefined;
+        const scheduleMeasurement = () => {
+          if (frameId !== undefined) return;
+          frameId = nativeRequestAnimationFrame(() => {
+            frameId = undefined;
+            setToolbarLayoutVersion((version) => version + 1);
+          });
+        };
+        const resizeObserver = new ResizeObserver(scheduleMeasurement);
+        const positionObserver = new MutationObserver(scheduleMeasurement);
+        resizeObserver.observe(toolbarElement);
+        positionObserver.observe(toolbarElement, {
+          attributeFilter: ["style", "data-react-grab-toolbar-edge"],
+        });
+        toolbarElement.addEventListener("transitionend", scheduleMeasurement);
+        onCleanup(() => {
+          resizeObserver.disconnect();
+          positionObserver.disconnect();
+          toolbarElement.removeEventListener("transitionend", scheduleMeasurement);
+          if (frameId !== undefined) nativeCancelAnimationFrame(frameId);
+        });
+      },
+    ),
+  );
+
+  const availableViewport = createMemo<Rect>(() => {
+    void toolbarLayoutVersion();
+    const { width, height, offsetLeft, offsetTop } = viewport();
+    const bounds = {
+      left: offsetLeft,
+      top: offsetTop,
+      right: offsetLeft + width,
+      bottom: offsetTop + height,
+    };
+    const toolbar = props.toolbarElement;
+    const toolbarBounds = toolbar?.getBoundingClientRect();
+    if (!toolbarBounds?.width || !toolbarBounds.height) return bounds;
+    switch (toolbar?.dataset.reactGrabToolbarEdge) {
+      case "top":
+        bounds.top = Math.min(bounds.bottom, Math.max(bounds.top, toolbarBounds.bottom));
+        break;
+      case "bottom":
+        bounds.bottom = Math.max(bounds.top, Math.min(bounds.bottom, toolbarBounds.top));
+        break;
+      case "left":
+        bounds.left = Math.min(bounds.right, Math.max(bounds.left, toolbarBounds.right));
+        break;
+      case "right":
+        bounds.right = Math.max(bounds.left, Math.min(bounds.right, toolbarBounds.left));
+        break;
+    }
+    return bounds;
+  });
+  const availableWidth = () => availableViewport().right - availableViewport().left;
+  const availableHeight = () => availableViewport().bottom - availableViewport().top;
+  const panelMaxWidth = () => Math.max(0, availableWidth() - SPECS_PANEL_MARGIN_PX * 2);
+  const panelMaxHeight = () => Math.max(0, availableHeight() - SPECS_PANEL_MARGIN_PX * 2);
+
   // A panel following the hover cannot be scrolled, so a viewport too short
   // for one column gets two. A pinned panel takes the pointer and scrolls.
   const isTwoColumn = createMemo(() => {
     const currentSpecs = specs();
-    if (!currentSpecs || props.isPinned) return false;
+    if (!currentSpecs || props.isPinned || props.anchorBounds) return false;
     return (
-      estimateSingleColumnHeight(currentSpecs, expandedProperties()) >
-      viewport().height - SPECS_PANEL_MARGIN_PX * 2
+      panelMaxWidth() >= SPECS_PANEL_WIDTH_PX * 2 &&
+      estimateSingleColumnHeight(currentSpecs, expandedProperties()) > panelMaxHeight()
     );
   });
 
   const panelWidth = () => (isTwoColumn() ? SPECS_PANEL_WIDTH_PX * 2 : SPECS_PANEL_WIDTH_PX);
+
+  const cursorAnchor = () => {
+    if (props.anchorBounds) return null;
+    return props.isPinned ? props.pinnedCursor : props.pointer;
+  };
+  const cursorPlacementHeight = createMemo<number>(
+    (previousHeight) => (props.isPinned ? previousHeight : panelHeight()),
+    SPECS_PANEL_FALLBACK_HEIGHT_PX,
+  );
+  const getSelectionLabelInColumn = (left: number, width: number) => {
+    const label = props.selectionLabelBounds;
+    return label &&
+      left < label.right + DROPDOWN_ANCHOR_GAP_PX &&
+      left + width > label.left - DROPDOWN_ANCHOR_GAP_PX
+      ? label
+      : null;
+  };
+
+  const cursorSidePlacement = createMemo(() => {
+    const cursor = cursorAnchor();
+    if (!cursor) return null;
+    const bounds = availableViewport();
+    const margin = SPECS_PANEL_MARGIN_PX;
+    const gap = SPECS_PANEL_CURSOR_GAP_PX;
+    const maxWidth = panelMaxWidth();
+    const width = Math.min(panelWidth(), maxWidth);
+    const anchorX = Math.min(bounds.right - margin, Math.max(bounds.left + margin, cursor.x));
+    const height = Math.min(cursorPlacementHeight(), panelMaxHeight());
+    const top =
+      bounds.top +
+      clampToViewport(cursor.y - bounds.top - height / 2, height, availableHeight(), margin);
+    const label = props.selectionLabelBounds;
+    let rightPosition = anchorX + gap;
+    let leftPosition = anchorX - gap - width;
+    if (
+      label &&
+      top < label.bottom + DROPDOWN_ANCHOR_GAP_PX &&
+      top + height > label.top - DROPDOWN_ANCHOR_GAP_PX
+    ) {
+      rightPosition = Math.max(rightPosition, label.right + DROPDOWN_ANCHOR_GAP_PX);
+      leftPosition = Math.min(leftPosition, label.left - DROPDOWN_ANCHOR_GAP_PX - width);
+    }
+    const opensRight = rightPosition + width <= bounds.right - margin;
+    if (!opensRight && leftPosition < bounds.left + margin) return null;
+
+    const left = opensRight ? rightPosition : leftPosition;
+    const labelInColumn = getSelectionLabelInColumn(left, width);
+    const bottom = Math.min(
+      bounds.bottom - margin,
+      labelInColumn && top < labelInColumn.top
+        ? labelInColumn.top - DROPDOWN_ANCHOR_GAP_PX
+        : Number.POSITIVE_INFINITY,
+    );
+    return {
+      left,
+      top,
+      maxWidth,
+      maxHeight: Math.max(0, bottom - top),
+    };
+  });
+
+  const anchoredPlacement = createMemo(() => {
+    if (cursorSidePlacement()) return null;
+    const buttonAnchor = props.anchorBounds;
+    const cursor = cursorAnchor();
+    const anchor = buttonAnchor ?? (cursor && { left: cursor.x, top: cursor.y, bottom: cursor.y });
+    void props.element;
+    const currentSpecs = untrack(specs);
+    if (!anchor || !currentSpecs) return null;
+    const bounds = availableViewport();
+    const width = availableWidth();
+    const margin = DROPDOWN_VIEWPORT_PADDING_PX;
+    const gap = buttonAnchor ? DROPDOWN_ANCHOR_GAP_PX : SPECS_PANEL_CURSOR_GAP_PX;
+    const bridge = buttonAnchor ? gap : 0;
+    const maxWidth = Math.max(0, width - margin * 2);
+    const renderedWidth = Math.min(panelWidth(), maxWidth);
+    const left =
+      bounds.left + clampToViewport(anchor.left - bounds.left, renderedWidth, width, margin);
+    const label = getSelectionLabelInColumn(left, renderedWidth);
+    const firstUsableY = bounds.top + margin;
+    const lastUsableY = bounds.bottom - margin;
+    const belowTop = Math.max(
+      firstUsableY,
+      Math.max(anchor.bottom, label?.bottom ?? anchor.bottom) + gap,
+    );
+    const aboveBottom = Math.min(lastUsableY, Math.min(anchor.top, label?.top ?? anchor.top) - gap);
+    const spaceBelow = lastUsableY - belowTop;
+    const spaceAbove = aboveBottom - firstUsableY;
+    const preferredHeight = estimateSingleColumnHeight(currentSpecs, untrack(expandedProperties));
+    const placeBelow = spaceBelow >= preferredHeight || spaceBelow >= spaceAbove;
+    return {
+      left,
+      anchorY: placeBelow ? belowTop - bridge : aboveBottom + bridge,
+      maxHeight: Math.max(0, placeBelow ? spaceBelow : spaceAbove),
+      maxWidth,
+      placeBelow,
+      bridge,
+    };
+  });
 
   const avoidRects = createMemo((): Rect[] => {
     void props.viewportVersion;
@@ -359,31 +543,28 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
     if (props.measureTarget) {
       rects.push(overlayBoundsToRect(createElementBounds(props.measureTarget)));
     }
-    const toolbarRect = panelRef?.parentElement
-      ?.querySelector("[data-react-grab-toolbar]")
-      ?.getBoundingClientRect();
-    if (toolbarRect) rects.push(toolbarRect);
     return rects;
   });
 
   // A pinned panel is being reached for and clicked in, so it holds its
   // corner even when a toggled property resizes the element underneath it.
-  const corner = createMemo<SpecsPanelCorner>(
-    (currentCorner) =>
-      props.isPinned
-        ? currentCorner
-        : getSpecsPanelCorner({
-            viewportWidth: viewport().width,
-            viewportHeight: viewport().height,
-            panelWidth: panelWidth(),
-            panelHeight: panelHeight(),
-            margin: SPECS_PANEL_MARGIN_PX,
-            currentCorner,
-            pointer: props.pointer,
-            avoidRects: avoidRects(),
-          }),
-    "top-right",
-  );
+  let cornerElement: Element | null = null;
+  const corner = createMemo<SpecsPanelCorner>((currentCorner) => {
+    if (props.anchorBounds || cursorAnchor()) return currentCorner;
+    const element = props.element;
+    if (props.isPinned && cornerElement === element) return currentCorner;
+    cornerElement = element;
+    const label = props.selectionLabelBounds;
+    return getSpecsPanelCorner({
+      viewport: availableViewport(),
+      panelWidth: Math.min(panelWidth(), panelMaxWidth()),
+      panelHeight: Math.min(panelHeight(), panelMaxHeight()),
+      margin: SPECS_PANEL_MARGIN_PX,
+      currentCorner,
+      pointer: props.pointer,
+      avoidRects: label ? [...avoidRects(), label] : avoidRects(),
+    });
+  }, "top-right");
 
   createEffect(
     on([specs, isTwoColumn, expandedProperties], () => {
@@ -391,29 +572,80 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
     }),
   );
 
-  const cornerStyle = () => {
-    const margin = `${SPECS_PANEL_MARGIN_PX}px`;
+  const cornerPlacement = () => {
+    const bounds = availableViewport();
+    const margin = SPECS_PANEL_MARGIN_PX;
+    const isTop = corner().startsWith("top");
+    const width = Math.min(panelWidth(), panelMaxWidth());
+    const left = corner().endsWith("left") ? bounds.left + margin : bounds.right - margin - width;
+    const label = getSelectionLabelInColumn(left, width);
+    const availableHeight = !label
+      ? panelMaxHeight()
+      : isTop
+        ? label.top - DROPDOWN_ANCHOR_GAP_PX - bounds.top - margin
+        : bounds.bottom - margin - label.bottom - DROPDOWN_ANCHOR_GAP_PX;
     return {
-      top: corner().startsWith("top") ? margin : "auto",
-      bottom: corner().startsWith("bottom") ? margin : "auto",
-      left: corner().endsWith("left") ? margin : "auto",
-      right: corner().endsWith("right") ? margin : "auto",
+      left,
+      isTop,
+      anchorY: isTop ? bounds.top + margin : bounds.bottom - margin,
+      maxHeight: Math.max(0, Math.min(panelMaxHeight(), availableHeight)),
     };
   };
+
+  const placementStyle = () => {
+    const cursorPlacement = cursorSidePlacement();
+    if (cursorPlacement) {
+      return {
+        top: `${cursorPlacement.top}px`,
+        left: `${cursorPlacement.left}px`,
+        "max-width": `${cursorPlacement.maxWidth}px`,
+      };
+    }
+    const placement = anchoredPlacement();
+    if (placement) {
+      const bridge = placement.bridge ? `${placement.bridge}px` : undefined;
+      return {
+        top: placement.placeBelow ? `${placement.anchorY}px` : undefined,
+        bottom: placement.placeBelow ? undefined : `calc(100% - ${placement.anchorY}px)`,
+        left: `${placement.left}px`,
+        "max-width": `${placement.maxWidth}px`,
+        "padding-top": placement.placeBelow ? bridge : undefined,
+        "padding-bottom": placement.placeBelow ? undefined : bridge,
+      };
+    }
+    const { left, isTop, anchorY } = cornerPlacement();
+    return {
+      top: isTop ? `${anchorY}px` : undefined,
+      bottom: isTop ? undefined : `calc(100% - ${anchorY}px)`,
+      left: `${left}px`,
+      "max-width": `${panelMaxWidth()}px`,
+    };
+  };
+  const placementMaxHeight = () =>
+    cursorSidePlacement()?.maxHeight ??
+    anchoredPlacement()?.maxHeight ??
+    cornerPlacement().maxHeight;
 
   return (
     <div
       ref={panelRef}
+      id={props.id}
+      role="dialog"
+      aria-label="Style palette"
+      tabIndex={-1}
       data-react-grab-specs-panel
       data-react-grab-ignore-events
       data-pinned={props.isPinned ? "" : undefined}
       data-pin-locked={props.isPinLocked ? "" : undefined}
       class={cn(
-        "fixed font-sans select-none",
-        props.isPinned ? "pointer-events-auto" : "pointer-events-none",
+        "fixed font-sans select-none outline-none",
+        props.isPinned || props.isButtonPreview ? "pointer-events-auto" : "pointer-events-none",
       )}
       onPointerEnter={() => props.onHoverChange(true)}
-      onPointerLeave={() => props.onHoverChange(false)}
+      onPointerLeave={(event) => {
+        props.onHoverChange(false);
+        props.onLeaveStylePreview(event.relatedTarget);
+      }}
       on:keydown={(event) => {
         if (getToolCycleDirection(event)) event.stopPropagation();
       }}
@@ -425,10 +657,10 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
         }
       }}
       style={{
-        ...cornerStyle(),
         width: `${panelWidth()}px`,
+        ...placementStyle(),
         "z-index": String(Z_INDEX_OVERLAY),
-        display: specs() ? "block" : "none",
+        display: specs() && placementMaxHeight() > 0 ? "block" : "none",
       }}
     >
       <Show when={specs()}>
@@ -440,11 +672,13 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
                 ? "border-[var(--rg-text-secondary)]"
                 : "border-[var(--rg-border-subtle)]",
             )}
-            style={{ "max-height": `calc(100vh - ${SPECS_PANEL_MARGIN_PX * 2}px)` }}
+            style={{
+              "max-height": `${placementMaxHeight()}px`,
+            }}
           >
             <div
               data-react-grab-specs-header
-              class="flex items-center justify-between gap-3 mx-3 mt-2.5 pb-1.5 border-b border-[var(--rg-border-subtle)]"
+              class="shrink-0 flex items-center justify-between gap-3 mx-3 mt-3 pb-1.5 border-b border-[var(--rg-border-subtle)]"
             >
               <span class="min-w-0 flex items-baseline gap-1.5">
                 <Show when={props.componentName}>
@@ -484,52 +718,47 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => props.onTogglePinLock()}
                   >
-                    <IconPin size={SPECS_CONTROL_ICON_SIZE_PX} />
+                    <IconPin size={SPECS_CONTROL_ICON_SIZE_PX} isFilled={props.isPinLocked} />
                   </button>
                 </Show>
               </span>
             </div>
             <div
               data-react-grab-specs-body
-              class={cn("px-3 min-h-0", props.isPinned && "overflow-y-auto overscroll-contain")}
+              class={cn(
+                "px-3 min-h-0",
+                props.isPinned || props.isButtonPreview
+                  ? "overflow-y-auto overscroll-contain"
+                  : "overflow-hidden",
+              )}
               style={{
                 "column-count": isTwoColumn() ? "2" : "1",
                 "column-gap": "20px",
               }}
             >
-              <Show when={currentSpecs().appliedRows.length > 0}>
-                <section data-react-grab-specs-applied class="break-inside-avoid">
-                  <h3 class={sectionTitleClass} textContent="Applied" />
-                  <Index each={currentSpecs().appliedRows}>{renderRow}</Index>
+              <Show
+                when={currentSpecs().appliedRows.length > 0}
+                fallback={
+                  <p class="m-0 pt-2 text-xs text-[var(--rg-text-secondary)]">No applied styles</p>
+                }
+              >
+                <section data-react-grab-specs-applied>
+                  <h3 class="overlay-section-label m-0 pt-2 pb-0.5" textContent="Applied" />
+                  <Index each={currentSpecs().appliedRows}>{renderAppliedRow}</Index>
                 </section>
-                <Show when={currentSpecs().sections.length > 0}>
-                  <hr
-                    aria-hidden="true"
-                    class="mt-2 mb-0 border-0 border-t border-[var(--rg-border-subtle)]"
-                  />
-                </Show>
               </Show>
-              <Index each={currentSpecs().sections}>
-                {(section) => (
-                  <section
-                    data-react-grab-specs-section={section().title}
-                    class="break-inside-avoid"
-                  >
-                    <h3 class={sectionTitleClass} textContent={section().title} />
-                    <Index each={section().rows}>{renderRow}</Index>
-                  </section>
-                )}
-              </Index>
             </div>
             <div
               data-react-grab-specs-footer
-              class="flex items-center justify-between gap-2 mx-3 mt-2 mb-2 pt-1.5 border-t border-[var(--rg-border-subtle)] text-[10px] leading-[14px] text-[var(--rg-text-secondary)]"
+              class="shrink-0 flex items-center justify-between gap-2 mx-3 mt-2 mb-2 pt-1.5 border-t border-[var(--rg-border-subtle)] text-[10px] leading-[14px] text-[var(--rg-text-secondary)]"
             >
               <span
                 textContent={
                   props.isPinned
                     ? "Pinned · edit a value or pick a token"
-                    : "Hold ⇧ to pin and edit"
+                    : props.isButtonPreview
+                      ? "Click Style to pin and edit"
+                      : "Hold ⇧ to pin and edit"
                 }
               />
               <Show when={props.isPinned && hasOverrides()}>
@@ -547,14 +776,14 @@ export const SpecsPanel: Component<SpecsPanelProps> = (props) => {
           </Surface>
         )}
       </Show>
-      <Show when={openValueMenu()}>
+      <Show when={openValueMenu()} keyed>
         {(menu) => (
           <Show when={props.element && menuRow()}>
             {(row) => (
               <SpecValueMenu
                 element={props.element as Element}
                 row={row()}
-                anchorRect={menu().anchorRect}
+                anchorRect={menu.anchorRect}
                 onSelect={(option) => selectValueOption(row(), option)}
                 onClose={() => setOpenValueMenu(null)}
               />

@@ -1,4 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import {
+  DROPDOWN_ANCHOR_GAP_PX,
+  DROPDOWN_VIEWPORT_PADDING_PX,
+  SPECS_PANEL_CURSOR_GAP_PX,
+} from "../src/constants.js";
 // The specs panel: the design tokens it names for applied properties, the
 // Shift pin that lets the pointer reach it, and the checkbox, value field and
 // token menu a pinned panel gives every row.
@@ -6,19 +11,24 @@ import { test, expect } from "./fixtures.js";
 import {
   PANEL_SELECTOR,
   PINNED_PANEL_SELECTOR,
+  STYLE_ACTION_SELECTOR,
+  STYLE_TOGGLE_SELECTOR,
+  STYLE_SHORTCUT,
   HIERARCHY_MENU_SELECTOR,
   RESET_SELECTOR,
+  RATIO_LOCK_SELECTOR,
   AWAY_POSITION,
   installSpecsFixture,
-  switchOnSpecs,
+  openStylePalette,
   specRow,
-  specTokens,
   getStyle,
+  getCenter,
   inspect,
   pinAndReach,
   specToggle,
   clickInside,
   toggle,
+  toggleRatioLock,
   typeValue,
   expandSpecRow,
   prepareBoxSpecs,
@@ -29,38 +39,310 @@ import {
   moveToSpecsElement,
 } from "./specs-panel-fixture.js";
 
+const expectStyleActionAligned = async (action: Locator) => {
+  const alignment = await action.evaluate((button) => {
+    const label = button.parentElement;
+    if (!label) return null;
+    const pill = label.querySelector("[data-react-grab-completion]") ?? label;
+    const buttonBounds = button.getBoundingClientRect();
+    const pillBounds = pill.getBoundingClientRect();
+    return {
+      isLeftOfPill: buttonBounds.right < pillBounds.left,
+      centerOffset:
+        (buttonBounds.top + buttonBounds.bottom - pillBounds.top - pillBounds.bottom) / 2,
+    };
+  });
+  expect(alignment?.isLeftOfPill).toBe(true);
+  expect(alignment?.centerOffset).toBeCloseTo(0, 1);
+};
+
+const expectStylePaletteBelow = async (page: Page, action: Locator) => {
+  const button = await action.boundingBox();
+  const surface = await page.locator(PANEL_SELECTOR).locator(":scope > div").first().boundingBox();
+  if (!button || !surface) throw new Error("Expected a visible Style button and palette");
+  expect(Math.abs(surface.x - button.x)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(surface.y - button.y - button.height - DROPDOWN_ANCHOR_GAP_PX),
+  ).toBeLessThanOrEqual(1);
+};
+
+const expectStyleIconColor = async (action: Locator, token: string) => {
+  await expect
+    .poll(() =>
+      action.locator("svg").evaluate((svg, colorToken) => {
+        const computedStyle = getComputedStyle(svg);
+        const colorParser = document.createElement("canvas").getContext("2d");
+        if (!colorParser) return false;
+        colorParser.fillStyle = computedStyle.color;
+        const iconColor = colorParser.fillStyle;
+        colorParser.fillStyle = computedStyle.getPropertyValue(colorToken);
+        return colorParser.fillStyle === iconColor;
+      }, token),
+    )
+    .toBe(true);
+};
+
+const expectSelectionLabelClear = (
+  page: Page,
+  label = page.locator("[data-react-grab-selection-label]:not([data-react-grab-label-instance])"),
+) =>
+  expect
+    .poll(async () => {
+      const [palette, labelBounds] = await Promise.all([
+        page.locator(PANEL_SELECTOR).boundingBox(),
+        label.boundingBox(),
+      ]);
+      if (!palette || !labelBounds) return false;
+      return (
+        palette.x + palette.width <= labelBounds.x ||
+        labelBounds.x + labelBounds.width <= palette.x ||
+        palette.y + palette.height <= labelBounds.y ||
+        labelBounds.y + labelBounds.height <= palette.y
+      );
+    })
+    .toBe(true);
+
+const openSpecValueMenu = async (page: Page, property: string) => {
+  await specRow(page, property).locator("[data-react-grab-spec-menu-trigger]").click();
+  const menu = page.getByRole("dialog", { name: `${property} values`, exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
+};
+
+const expectAppliedTokens = async (page: Page, property: string, tokenNames: string[]) => {
+  const menu = await openSpecValueMenu(page, property);
+  await expect
+    .poll(() =>
+      menu
+        .locator("[data-react-grab-spec-current-token]")
+        .evaluateAll((options) =>
+          options.map((option) => option.getAttribute("data-react-grab-spec-option")).sort(),
+        ),
+    )
+    .toEqual([...tokenNames].sort());
+  await expect(menu.getByRole("option", { selected: true })).toHaveCount(
+    tokenNames.length === 1 ? 1 : 0,
+  );
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+};
+
 test.describe("specs panel", () => {
   test.beforeEach(async ({ reactGrab, page }) => {
     await expect.poll(() => reactGrab.isToolbarVisible(), { timeout: 3000 }).toBe(true);
     await installSpecsFixture(page);
     await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y);
     await reactGrab.activate();
-    await switchOnSpecs(page);
   });
 
-  test("names the tokens behind applied properties", async ({ page }) => {
+  test("the toolbar and 1 toggle the palette as it follows the hovered element", async ({
+    reactGrab,
+    page,
+  }) => {
+    await reactGrab.hoverUntilTargetSelected('[data-testid="specs-token-button"]');
+    const toggle = page.locator(STYLE_TOGGLE_SELECTOR);
+    const palette = page.locator(PANEL_SELECTOR);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(PANEL_SELECTOR)).toHaveCount(0);
+    await page.keyboard.press(STYLE_SHORTCUT);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(palette).toBeVisible();
+    await expect(page.locator(STYLE_ACTION_SELECTOR)).toHaveCount(0);
+    await expect(rowValue(page, "border-radius")).toHaveText("6px");
+
+    await reactGrab.hoverUntilTargetSelected('[data-testid="specs-plain-button"]');
+    await expect(palette).toBeVisible();
+    await expect(specRow(page, "border-radius")).toHaveCount(0);
+    await expect(page.locator(STYLE_ACTION_SELECTOR)).toHaveCount(0);
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(palette).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await reactGrab.hoverUntilTargetSelected('[data-testid="specs-token-button"]');
+    await expect(palette).toBeVisible();
+    await page.keyboard.press(STYLE_SHORTCUT);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(palette).toHaveCount(0);
+  });
+
+  test("the hover palette follows the cursor and keeps the tooltip clear at viewport edges", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const target = '[data-testid="specs-box-button"]';
+    const palette = page.locator(PANEL_SELECTOR);
+    const expectNearCursor = (pointerX: number, side: "left" | "right") =>
+      expect
+        .poll(async () => {
+          const panel = await palette.boundingBox();
+          if (!panel) return false;
+          const gap = side === "right" ? panel.x - pointerX : pointerX - panel.x - panel.width;
+          return gap >= SPECS_PANEL_CURSOR_GAP_PX - 1 && gap <= 96;
+        })
+        .toBe(true);
+
+    await inspect(page, "specs-box-button");
+    const center = await getCenter(page, target);
+    await expectNearCursor(center.x, "right");
+    await expectSelectionLabelClear(page);
+    const movedPointer = { x: center.x + 30, y: center.y + 18 };
+    await page.mouse.move(movedPointer.x, movedPointer.y);
+    await expectNearCursor(movedPointer.x, "right");
+    await expectSelectionLabelClear(page);
+
+    await page.getByTestId("specs-box-button").evaluate((element) => {
+      element.style.left = "1060px";
+    });
+    await inspect(page, "specs-box-button");
+    const edgeCenter = await getCenter(page, target);
+    await expectNearCursor(edgeCenter.x, "left");
+    await expectSelectionLabelClear(page);
+
+    await page.setViewportSize({ width: 480, height: 550 });
+    await page.getByTestId("specs-box-button").evaluate((element) => {
+      element.style.left = "140px";
+    });
+    await inspect(page, "specs-box-button");
+    await expectSelectionLabelClear(page);
+  });
+
+  test("the open Style palette clears the wider Copied pill after selection", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await inspect(page, "specs-box-button");
+    await expectSelectionLabelClear(page);
+
+    await clickInside(page, '[data-testid="specs-box-button"]');
+    const pill = page.locator("[data-react-grab-completion]");
+    await expectSelectionLabelClear(page, pill);
+
+    await page.keyboard.down("Shift");
+    await expect(page.locator(PINNED_PANEL_SELECTOR)).toBeVisible();
+    await expectSelectionLabelClear(page, pill);
+    await page.keyboard.up("Shift");
+  });
+
+  test("the round Style button previews on hover and toggles the pin on click", async ({
+    reactGrab,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    const target = '[data-testid="specs-plain-button"]';
+    await reactGrab.hoverUntilSelected(target);
+    await clickInside(page, target);
+    const action = page.locator(STYLE_ACTION_SELECTOR);
+    const palette = page.locator(PANEL_SELECTOR);
+    const pill = page.locator("[data-react-grab-completion]");
+    const styleIcon = action.locator("svg");
+    await expect(pill).toBeVisible();
+    await expectStyleIconColor(action, "--rg-text-secondary");
+    await expect(styleIcon).toHaveCSS("opacity", "0.5");
+
+    await action.hover();
+    await expect(palette).toBeVisible();
+    await expect(palette).not.toHaveAttribute("data-pinned");
+    await expectStylePaletteBelow(page, action);
+    await expectStyleIconColor(action, "--rg-text-primary");
+    await expect(styleIcon).toHaveCSS("opacity", "1");
+    const button = await action.boundingBox();
+    if (!button) throw new Error("Expected a visible Style button");
+    await page.mouse.move(
+      button.x + button.width / 2,
+      button.y + button.height + DROPDOWN_ANCHOR_GAP_PX,
+    );
+    await expect(palette).toBeVisible();
+    await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y);
+    await expect(palette).toHaveCount(0);
+    await expect(styleIcon).toHaveCSS("opacity", "0.5");
+
+    await action.hover();
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    await expect(pill).toBeVisible();
+    await action.click();
+    await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y);
+    await expect(page.locator(PINNED_PANEL_SELECTOR)).toBeVisible();
+    await expectStylePaletteBelow(page, action);
+    await expectStyleIconColor(action, "--rg-accent");
+    await expect(styleIcon).toHaveCSS("opacity", "1");
+
+    await action.click();
+    await expect(palette).toHaveCount(0);
+    await expect(action).toHaveAttribute("aria-expanded", "false");
+    await expect(pill).toBeVisible();
+    await openStylePalette(page);
+  });
+
+  test("the Copied pill opens editable styles with Grab inactive", async ({ reactGrab, page }) => {
+    const target = '[data-testid="specs-plain-button"]';
+    await reactGrab.hoverUntilSelected(target);
+    await clickInside(page, target);
+    const pill = page.locator("[data-react-grab-completion]");
+    const action = page.locator(STYLE_ACTION_SELECTOR);
+    await expect(pill).toBeVisible();
+    await page.evaluate(() => window.__REACT_GRAB__?.deactivate());
+    await expect(action).toBeVisible();
+    await expectStyleActionAligned(action);
+
+    await openStylePalette(page);
+    await expect(page.locator(PINNED_PANEL_SELECTOR)).toBeFocused();
+    await expect(action).toHaveAttribute("aria-expanded", "true");
+    await toggle(page, "padding");
+    await expect(specToggle(page, "padding")).toHaveAttribute("aria-checked", "false");
+    await expect(pill).toBeVisible();
+    await toggle(page, "padding");
+    await expect(specToggle(page, "padding")).toHaveAttribute("aria-checked", "true");
+    await specRow(page, "padding").locator("[data-react-grab-spec-value]").click();
+    await specRow(page, "padding").locator("[data-react-grab-spec-input]").press("Escape");
+    await expect(page.locator(PINNED_PANEL_SELECTOR)).toBeVisible();
+    await expect(pill).toBeVisible();
+  });
+
+  test("reveals applied tokens only in the value menu", async ({ page }) => {
     await inspect(page, "specs-plain-button");
+    await pinAndReach(page, "padding");
 
-    await expect(specTokens(page, "padding")).toHaveText(["--ds-space-050 × 4"]);
-    await expect(specTokens(page, "background-color")).toHaveText(["--ds-background-brand-bold"]);
-    await expect(specTokens(page, "color")).toHaveText(["--ds-text-inverse"]);
-    await expect(specTokens(page, "border-radius")).toHaveCount(0);
+    await expect(rowValue(page, "padding")).toHaveText("8px");
+    await expect(specRow(page, "padding")).not.toContainText("--ds-space-050");
+    await expectAppliedTokens(page, "padding", ["--ds-space-050"]);
+    await expectAppliedTokens(page, "background-color", ["--ds-background-brand-bold"]);
+    await expectAppliedTokens(page, "color", ["--ds-text-inverse"]);
   });
 
-  test("names each token where utilities overlap and follows Tailwind's plumbing", async ({
+  test("marks the applied token behind overlapping utilities and Tailwind variables", async ({
     page,
   }) => {
     await inspect(page, "specs-token-button");
+    await pinAndReach(page, "padding");
 
-    await expect(specTokens(page, "padding")).toHaveText([
-      "--ds-space-050 × 6",
-      "--ds-space-050 × 4",
-    ]);
-    await expect(specTokens(page, "border-radius")).toHaveText(["--ds-radius-medium"]);
-    await expect(specTokens(page, "box-shadow")).toHaveText(["--ds-shadow-raised"]);
+    await expect(rowValue(page, "padding")).toHaveText("8px 12px");
+    await expectAppliedTokens(page, "padding", ["--ds-space-050"]);
+    await expectAppliedTokens(page, "border-radius", ["--ds-radius-medium"]);
+    await expectAppliedTokens(page, "box-shadow", ["--ds-shadow-raised"]);
+  });
+
+  test("a literal matching a token value opens without a selection", async ({ page }) => {
+    await page.getByTestId("specs-token-button").evaluate((element) => {
+      element.classList.add("tk-literal-radius");
+    });
+    await inspect(page, "specs-token-button");
+    await pinAndReach(page, "border-radius");
+    await expect(rowValue(page, "border-radius")).toHaveText("6px");
+
+    const menu = await openSpecValueMenu(page, "border-radius");
+    await expect(menu.locator('[data-react-grab-spec-option="--ds-radius-medium"]')).toBeVisible();
+    await expect(menu.getByRole("option", { selected: true })).toHaveCount(0);
+    const filter = menu.getByRole("textbox", { name: "Filter tokens and values" });
+    await expect(filter).not.toHaveAttribute("aria-activedescendant");
+    await filter.press("Enter");
+    await expect(menu).toBeVisible();
+    await expect(specRow(page, "border-radius")).not.toHaveAttribute("data-overridden");
   });
 
   test("Shift pins the panel instead of opening the element tree", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
     await inspect(page, "specs-token-button");
     await expect(page.locator(PANEL_SELECTOR)).toHaveCSS("pointer-events", "none");
 
@@ -92,7 +374,8 @@ test.describe("specs panel", () => {
 
     await expect(page.locator(PINNED_PANEL_SELECTOR)).toHaveCount(1);
     expect(await page.locator(PANEL_SELECTOR).boundingBox()).toEqual(panelBefore);
-    await expect(specTokens(page, "border-radius")).toHaveText(["--ds-radius-medium"]);
+    await expectSelectionLabelClear(page);
+    await expect(rowValue(page, "border-radius")).toHaveText("6px");
 
     await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y, { steps: 8 });
     await expect(page.locator(PINNED_PANEL_SELECTOR)).toHaveCount(0);
@@ -120,13 +403,15 @@ test.describe("specs panel", () => {
     await expect(specRow(page, "padding")).not.toHaveAttribute("data-off");
   });
 
-  test("applied rows sit above the type sections", async ({ page }) => {
+  test("the palette lists only applied styles", async ({ page }) => {
     await inspect(page, "specs-token-button");
 
     const applied = page.locator("[data-react-grab-specs-applied]");
     await expect(applied.locator('[data-react-grab-spec-row="padding"]')).toHaveCount(1);
     await expect(applied.locator('[data-react-grab-spec-row="background-color"]')).toHaveCount(1);
-    await expect(applied.locator('[data-react-grab-spec-row="border-width"]')).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Appearance", exact: true })).toHaveCount(0);
+    await expect(specRow(page, "border-width")).toHaveCount(0);
+    await expect(specRow(page, "opacity")).toHaveCount(0);
     await expect(specRow(page, "gap")).toHaveCount(0);
   });
 
@@ -136,13 +421,6 @@ test.describe("specs panel", () => {
 
     await toggle(page, "display");
     expect(await getStyle(page, "specs-token-button", "display")).toBe("inline-block");
-  });
-
-  test("rows that are not applied have no checkbox", async ({ page }) => {
-    await inspect(page, "specs-token-button");
-    await pinAndReach(page, "border-width");
-
-    await expect(specToggle(page, "border-width")).toHaveCount(0);
   });
 
   test("a typed value is applied and can be reset", async ({ page }) => {
@@ -188,6 +466,45 @@ test.describe("specs panel", () => {
     expect(await getStyle(page, "specs-plain-button", "background-color")).toBe("rgb(255, 0, 0)");
   });
 
+  test("clicking the same chevron closes and reopens its token menu", async ({ page }) => {
+    await inspect(page, "specs-plain-button");
+    await pinAndReach(page, "background-color");
+
+    const chevron = specRow(page, "background-color").locator(
+      "[data-react-grab-spec-menu-trigger]",
+    );
+    const menu = page.getByRole("dialog", { name: "background-color values", exact: true });
+    const filter = menu.getByRole("textbox", { name: "Filter tokens and values" });
+
+    await chevron.hover();
+    const insets = await chevron.evaluate((button) => {
+      const row = button.closest("[data-react-grab-spec-row]");
+      if (!row) throw new Error("Expected the chevron inside a Style row");
+      const rowBounds = row.getBoundingClientRect();
+      const buttonBounds = button.getBoundingClientRect();
+      return {
+        top: buttonBounds.top - rowBounds.top,
+        bottom: rowBounds.bottom - buttonBounds.bottom,
+        right: rowBounds.right - buttonBounds.right,
+      };
+    });
+    expect(insets.right).toBeCloseTo(insets.top, 2);
+    expect(insets.right).toBeCloseTo(insets.bottom, 2);
+
+    await chevron.click();
+    await expect(chevron).toHaveAttribute("aria-expanded", "true");
+    await expect(filter).toBeFocused();
+    await filter.fill("hovered");
+
+    await chevron.click();
+    await expect(menu).toHaveCount(0);
+    await expect(chevron).toHaveAttribute("aria-expanded", "false");
+
+    await chevron.click();
+    await expect(menu).toBeVisible();
+    await expect(filter).toHaveValue("");
+  });
+
   test("picking a token from the menu applies it", async ({ page }) => {
     await inspect(page, "specs-plain-button");
     await pinAndReach(page, "background-color");
@@ -209,6 +526,7 @@ test.describe("specs panel", () => {
     await expect(page.locator("[data-react-grab-spec-value-menu]")).toHaveCount(0);
     expect(await getStyle(page, "specs-plain-button", "background-color")).toBe("rgb(0, 85, 204)");
     await expect(specRow(page, "background-color")).toHaveAttribute("data-overridden", "");
+    await expectAppliedTokens(page, "background-color", ["--ds-background-brand-bold-hovered"]);
   });
 
   test("Enter chooses a Specs value without copying an element", async ({ page }) => {
@@ -289,7 +607,10 @@ test.describe("specs panel", () => {
       '[data-react-grab-specs-applied] [data-react-grab-spec-row="background-color"]',
     );
     await expect(offRow).toHaveAttribute("data-off", "");
-    await expect(specTokens(page, "background-color")).toHaveText(["--ds-background-brand-bold"]);
+    await pinAndReach(page, "background-color");
+    await expectAppliedTokens(page, "background-color", []);
+    await toggle(page, "background-color");
+    await expectAppliedTokens(page, "background-color", ["--ds-background-brand-bold"]);
   });
 });
 
@@ -300,8 +621,6 @@ const CORNER_PROPERTIES = [
   "border-bottom-right-radius",
   "border-bottom-left-radius",
 ];
-const RATIO_LOCK_SELECTOR = "[data-react-grab-specs-ratio-lock]";
-
 const rowValue = (page: Page, property: string) =>
   specRow(page, property).locator("[data-react-grab-spec-value]");
 
@@ -311,7 +630,6 @@ test.describe("expanded specs and ratio lock", () => {
     await installSpecsFixture(page);
     await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y);
     await reactGrab.activate();
-    await switchOnSpecs(page);
   });
 
   test("expands padding in side order and collapses without changing the shorthand", async ({
@@ -358,7 +676,7 @@ test.describe("expanded specs and ratio lock", () => {
       "12px",
       "16px",
     ]);
-    await page.mouse.move(AWAY_POSITION.x, AWAY_POSITION.y, { steps: 8 });
+    await page.mouse.move(0, 0, { steps: 8 });
     await expect(page.locator(PINNED_PANEL_SELECTOR)).toHaveCount(0);
   });
 
@@ -519,9 +837,7 @@ test.describe("expanded specs and ratio lock", () => {
     );
   });
 
-  test("margin and border width sides expand and border width expands without a border", async ({
-    page,
-  }) => {
+  test("applied margin and border width expose their individual sides", async ({ page }) => {
     await prepareBoxSpecs(page, "margin");
     await typeValue(page, "margin-left", "18px");
     await expectStyles(
@@ -539,12 +855,7 @@ test.describe("expanded specs and ratio lock", () => {
       ["1px", "2px", "3px", "9px"],
     );
     await moveToSpecsElement(page, "specs-plain-button");
-    await expect(
-      specRow(page, "border-width").locator("[data-react-grab-spec-expand]"),
-    ).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      specRow(page, "border-top-width").locator("[data-react-grab-spec-value]"),
-    ).toHaveText("0px");
+    await expect(specRow(page, "border-width")).toHaveCount(0);
   });
 
   test("expanded rows stay open on another element", async ({ page }) => {
@@ -607,6 +918,80 @@ test.describe("expanded specs and ratio lock", () => {
     await expectStyles(page, "specs-box-button", PADDING_PROPERTIES, ["4px", "8px", "12px", "2px"]);
   });
 
+  test("ratio connector is clickable and stays visible while locked", async ({ page }) => {
+    await inspect(page, "specs-ratio-button");
+    await pinAndReach(page, "display");
+    const lock = page.locator(RATIO_LOCK_SELECTOR);
+    const widthRow = specRow(page, "width");
+    const heightRow = specRow(page, "height");
+    const heightLabel = heightRow.getByText("height", { exact: true });
+    const connectorColors = () =>
+      lock.evaluate((button) => [
+        getComputedStyle(button.querySelector("svg") ?? button).color,
+        getComputedStyle(button, "::before").borderBlockStartColor,
+        getComputedStyle(button, "::after").borderBlockEndColor,
+      ]);
+    const dimmedColor = await heightRow
+      .locator("[data-react-grab-spec-menu-trigger]")
+      .evaluate((button) => getComputedStyle(button).color);
+    const hoverColor = await heightLabel.evaluate((label) => getComputedStyle(label).color);
+    const lockedColor = "rgb(252, 167, 0)";
+    const widthAtRest = await widthRow.boundingBox();
+    const heightAtRest = await heightRow.boundingBox();
+    await expect(lock).toHaveCSS("opacity", "0");
+
+    await widthRow.getByText("width", { exact: true }).hover();
+    await expect(lock).toHaveCSS("opacity", "1");
+    await expect(lock).toHaveAccessibleName("Lock width and height ratio");
+    await expect(lock).toHaveAttribute("aria-pressed", "false");
+    expect(await connectorColors()).toEqual([dimmedColor, dimmedColor, dimmedColor]);
+    const lockBounds = await lock.boundingBox();
+    const labelBounds = await heightLabel.boundingBox();
+    if (!widthAtRest || !heightAtRest || !lockBounds || !labelBounds) {
+      throw new Error("Expected the dimension rows, label, and lock to be visible");
+    }
+    expect(await widthRow.boundingBox()).toEqual(widthAtRest);
+    expect(await heightRow.boundingBox()).toEqual(heightAtRest);
+    expect(lockBounds.x).toBeGreaterThan(labelBounds.x + labelBounds.width);
+    expect(lockBounds.y + lockBounds.height / 2).toBeCloseTo(heightAtRest.y, 0);
+    expect(
+      await lock.evaluate((button) => [
+        getComputedStyle(button, "::before").borderBlockStartWidth,
+        getComputedStyle(button, "::after").borderBlockEndWidth,
+      ]),
+    ).toEqual(["1px", "1px"]);
+
+    const connectorX = await lock.evaluate((button) => {
+      const line = getComputedStyle(button, "::before");
+      return (
+        button.getBoundingClientRect().right -
+        parseFloat(line.insetInlineEnd) -
+        parseFloat(line.inlineSize) +
+        1
+      );
+    });
+    const upperLineY = widthAtRest.y + widthAtRest.height / 2;
+    const lowerLineY = heightAtRest.y + heightAtRest.height / 2 - 1;
+    await page.mouse.move(connectorX, upperLineY, { steps: 8 });
+    await expect(lock).toHaveCSS("opacity", "1");
+    await expect(lock).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    expect(await connectorColors()).toEqual([hoverColor, hoverColor, hoverColor]);
+    await page.mouse.click(connectorX, upperLineY);
+    await expect(lock).toHaveAttribute("aria-pressed", "true");
+    expect(await connectorColors()).toEqual([lockedColor, hoverColor, hoverColor]);
+    await expect(lock).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+    await specRow(page, "display").hover();
+    await expect(lock).toHaveCSS("opacity", "1");
+    expect(await connectorColors()).toEqual([lockedColor, dimmedColor, dimmedColor]);
+    await page.mouse.click(connectorX, lowerLineY);
+    await expect(lock).toHaveAttribute("aria-pressed", "false");
+    await specRow(page, "display").hover();
+    await expect(lock).toHaveCSS("opacity", "0");
+    await heightLabel.hover();
+    await expect(lock).toHaveCSS("opacity", "1");
+  });
+
   test("ratio lock scales width and height and undo and redo restore both together", async ({
     reactGrab,
     page,
@@ -616,10 +1001,17 @@ test.describe("expanded specs and ratio lock", () => {
     const originalSize = await getRenderedSize(page, "specs-ratio-button");
     const ratio = originalSize.width / originalSize.height;
     const lock = page.locator(RATIO_LOCK_SELECTOR);
-    await expect(lock).toHaveAccessibleName("Lock width and height ratio");
+    await rowValue(page, "width").click();
+    const widthInput = specRow(page, "width").locator("[data-react-grab-spec-input]");
+    await expect(widthInput).toBeFocused();
+    await expect(lock).toHaveCSS("opacity", "1");
     await lock.click();
-    await expect(lock).toHaveAccessibleName("Unlock width and height ratio");
-    await typeValue(page, "width", "300px");
+    await expect(widthInput).toBeFocused();
+    await expect(lock).toHaveAttribute("aria-pressed", "true");
+    await widthInput.fill("300px");
+    await widthInput.press("Enter");
+    await specRow(page, "display").hover();
+    await expect(lock).toHaveCSS("opacity", "1");
     await expectStyles(page, "specs-ratio-button", ["width"], ["300px"]);
     await expectRenderedRatio(page, "specs-ratio-button", ratio);
     const widthEditSize = await getRenderedSize(page, "specs-ratio-button");
@@ -628,7 +1020,11 @@ test.describe("expanded specs and ratio lock", () => {
     await page.keyboard.press(`${reactGrab.modifierKey}+Shift+z`);
     await expectRenderedRatio(page, "specs-ratio-button", ratio);
     expect(await getRenderedSize(page, "specs-ratio-button")).toEqual(widthEditSize);
-    await typeValue(page, "height", "200px");
+    await rowValue(page, "height").click();
+    const heightInput = specRow(page, "height").locator("[data-react-grab-spec-input]");
+    await expect(lock).toHaveCSS("opacity", "1");
+    await heightInput.fill("200px");
+    await heightInput.press("Enter");
     await expectStyles(page, "specs-ratio-button", ["height"], ["200px"]);
     await expectRenderedRatio(page, "specs-ratio-button", ratio);
   });
@@ -640,7 +1036,7 @@ test.describe("expanded specs and ratio lock", () => {
     await pinAndReach(page, "width");
     const originalSize = await getRenderedSize(page, "specs-ratio-button");
     const ratio = originalSize.width / originalSize.height;
-    await page.locator(RATIO_LOCK_SELECTOR).click();
+    await toggleRatioLock(page);
     await typeValue(page, "width", "10rem");
     await expectRenderedRatio(page, "specs-ratio-button", ratio);
     await typeValue(page, "width", "50%");
@@ -665,7 +1061,7 @@ test.describe("expanded specs and ratio lock", () => {
     await typeValue(page, "border-width", "0px");
     await typeValue(page, "width", "0px");
     await expect.poll(async () => (await getRenderedSize(page, "specs-box-button")).width).toBe(0);
-    await page.locator(RATIO_LOCK_SELECTOR).click();
+    await toggleRatioLock(page);
     await typeValue(page, "width", "200px");
     await expectStyles(page, "specs-box-button", ["width", "height"], ["200px", "100px"]);
     await expect(page.locator(RATIO_LOCK_SELECTOR)).toHaveAttribute("aria-pressed", "true");
@@ -679,7 +1075,7 @@ test.describe("expanded specs and ratio lock", () => {
     await expect(page.locator(RATIO_LOCK_SELECTOR)).toHaveAttribute("aria-pressed", "false");
     await typeValue(page, "width", "300px");
     await expectStyles(page, "specs-ratio-button", ["width", "height"], ["300px", "100px"]);
-    await page.locator(RATIO_LOCK_SELECTOR).click();
+    await toggleRatioLock(page);
     await moveToSpecsElement(page, "specs-box-button");
     await pinAndReach(page, "width");
     await expect(page.locator(RATIO_LOCK_SELECTOR)).toHaveAttribute("aria-pressed", "false");
@@ -687,7 +1083,8 @@ test.describe("expanded specs and ratio lock", () => {
     await expectStyles(page, "specs-box-button", ["width", "height"], ["200px", "120px"]);
   });
 
-  test("hover keeps the panel corner and root node when the corner stays clear", async ({
+  test("the Copied palette flips above the button and fits near the viewport edge", async ({
+    reactGrab,
     page,
   }) => {
     await page.setViewportSize({ width: 1600, height: 1200 });
@@ -696,28 +1093,80 @@ test.describe("expanded specs and ratio lock", () => {
       element.style.top = "100px";
       element.style.height = "1000px";
     });
-    await inspect(page, "specs-box-button");
-    const panel = page.locator(PANEL_SELECTOR);
-    await expect(panel).toHaveCSS("left", "12px");
-    const originalPanel = await panel.elementHandle();
-    const originalCorner = await panel.evaluate((element) => [
-      element.style.top,
-      element.style.left,
-    ]);
-    await inspect(page, "specs-ratio-button");
-    await expect(rowValue(page, "padding")).toHaveText("10px");
-    expect(await panel.evaluate((element, previous) => element === previous, originalPanel)).toBe(
-      true,
+    const target = '[data-testid="specs-box-button"]';
+    await reactGrab.hoverUntilTargetSelected(target);
+    await clickInside(page, target);
+    await openStylePalette(page);
+    const action = await page.locator(STYLE_ACTION_SELECTOR).boundingBox();
+    const panel = await page.locator(PANEL_SELECTOR).locator(":scope > div").first().boundingBox();
+    const viewport = page.viewportSize();
+    if (!action || !panel || !viewport) throw new Error("Expected the Style palette and viewport");
+    expect(action.y - panel.y - panel.height).toBeCloseTo(DROPDOWN_ANCHOR_GAP_PX, 0);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(
+      viewport.width - DROPDOWN_VIEWPORT_PADDING_PX,
     );
-    expect(await panel.evaluate((element) => [element.style.top, element.style.left])).toEqual(
-      originalCorner,
-    );
+  });
+
+  test("the Copied palette clears the docked toolbar and scrolls in a short viewport", async ({
+    reactGrab,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await page.getByTestId("specs-box-button").evaluate((element) => {
+      element.style.left = "550px";
+      element.style.top = "345px";
+    });
+    const target = '[data-testid="specs-box-button"]';
+    await reactGrab.hoverUntilTargetSelected(target);
+    await clickInside(page, target);
+    await openStylePalette(page);
+
+    const surface = page.locator(PANEL_SELECTOR).locator(":scope > div").first();
+    const toolbar = page.locator("[data-react-grab-toolbar]");
+    const toolbarClearance = async () => {
+      const [panelBounds, toolbarBounds] = await Promise.all([
+        surface.boundingBox(),
+        toolbar.boundingBox(),
+      ]);
+      return panelBounds && toolbarBounds
+        ? toolbarBounds.y - panelBounds.y - panelBounds.height
+        : Number.NEGATIVE_INFINITY;
+    };
+    await expect.poll(toolbarClearance).toBeGreaterThanOrEqual(DROPDOWN_VIEWPORT_PADDING_PX - 1);
+    const button = await page.locator(STYLE_ACTION_SELECTOR).boundingBox();
+    const panel = await surface.boundingBox();
+    if (!button || !panel) throw new Error("Expected the Style button and palette");
+    expect(button.y - panel.y - panel.height).toBeCloseTo(DROPDOWN_ANCHOR_GAP_PX, 0);
+
+    await page.getByTestId("specs-box-button").evaluate((element) => {
+      element.style.top = "110px";
+    });
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await expect.poll(toolbarClearance).toBeGreaterThanOrEqual(DROPDOWN_VIEWPORT_PADDING_PX - 1);
+    const body = page.locator("[data-react-grab-specs-body]");
+    await expect(body).toHaveCSS("scrollbar-width", "thin");
+    await expect(body).toHaveCSS("scrollbar-color", /rgba\(0, 0, 0, 0\)$/u);
+    await expect
+      .poll(() => body.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(0);
+    await body.hover();
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect(page.locator("[data-react-grab-specs-header]")).toBeInViewport();
+    await expect(page.locator("[data-react-grab-specs-footer]")).toBeInViewport();
   });
 
   test("returning to a previously locked element starts unlocked", async ({ page }) => {
     await inspect(page, "specs-ratio-button");
     await pinAndReach(page, "width");
-    await page.locator(RATIO_LOCK_SELECTOR).click();
+    const lock = page.locator(RATIO_LOCK_SELECTOR);
+    await rowValue(page, "width").focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(lock).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(lock).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
     await moveToSpecsElement(page, "specs-box-button");
     await expect(page.locator(RATIO_LOCK_SELECTOR)).toHaveAttribute("aria-pressed", "false");
     await moveToSpecsElement(page, "specs-ratio-button");
@@ -773,7 +1222,7 @@ test.describe("expanded specs and ratio lock", () => {
     });
     await inspect(page, "specs-ratio-button");
     await pinAndReach(page, "width");
-    await page.locator(RATIO_LOCK_SELECTOR).click();
+    await toggleRatioLock(page);
     await typeValue(page, "width", "400px");
     await expectStyles(page, "specs-ratio-button", ["width", "height"], ["200px", "100px"]);
     expect(
@@ -784,22 +1233,20 @@ test.describe("expanded specs and ratio lock", () => {
     await expect(specRow(page, "height")).not.toHaveAttribute("data-overridden");
   });
 
-  test("ratio lock preserves auto height when aspect-ratio already follows width", async ({
-    page,
-  }) => {
+  test("editing width preserves an unapplied auto height", async ({ page }) => {
     await page.getByTestId("specs-box-button").evaluate((element) => {
       element.style.height = "auto";
       element.style.aspectRatio = "2 / 1";
     });
     await inspect(page, "specs-box-button");
     await pinAndReach(page, "width");
-    await page.locator(RATIO_LOCK_SELECTOR).click();
+    await expect(page.locator(RATIO_LOCK_SELECTOR)).toHaveCount(0);
     await typeValue(page, "width", "300px");
     await expectStyles(page, "specs-box-button", ["width", "height"], ["300px", "150px"]);
     expect(
       await page.getByTestId("specs-box-button").evaluate((element) => element.style.height),
     ).toBe("auto");
-    await expect(specRow(page, "height")).not.toHaveAttribute("data-overridden");
+    await expect(specRow(page, "height")).toHaveCount(0);
   });
 
   test("ratio lock preserves the layout ratio of a rotated element", async ({ page }) => {
@@ -808,7 +1255,7 @@ test.describe("expanded specs and ratio lock", () => {
     });
     await inspect(page, "specs-box-button");
     await pinAndReach(page, "width");
-    await page.locator(RATIO_LOCK_SELECTOR).click();
+    await toggleRatioLock(page);
     await typeValue(page, "width", "300px");
     await expect
       .poll(() =>
@@ -878,42 +1325,40 @@ test.describe("expanded specs and ratio lock", () => {
     ).toBeFocused();
   });
 
-  test("expanding while pinned looks up side tokens immediately", async ({ page }) => {
+  test("the value menus of expanded sides show their applied token", async ({ page }) => {
     await inspect(page, "specs-plain-button");
     await pinAndReach(page, "padding");
     await expect(specRow(page, "padding-top")).toHaveCount(0);
     await expandSpecRow(page, "padding");
     for (const property of PADDING_PROPERTIES)
-      await expect(specTokens(page, property)).toHaveText(["--ds-space-050 × 4"]);
+      await expectAppliedTokens(page, property, ["--ds-space-050"]);
   });
 
   test("expanded side tokens follow overlapping logical and physical padding", async ({ page }) => {
     await inspect(page, "specs-token-button");
     await pinAndReach(page, "padding");
     await expandSpecRow(page, "padding");
-    await expect(specTokens(page, "padding-top")).toHaveText(["--ds-space-050 × 4"]);
-    await expect(specTokens(page, "padding-right")).toHaveText(["--ds-space-050 × 6"]);
-    await expect(specTokens(page, "padding-bottom")).toHaveText(["--ds-space-050 × 4"]);
-    await expect(specTokens(page, "padding-left")).toHaveText(["--ds-space-050 × 6"]);
+    await expect(rowValue(page, "padding-top")).toHaveText("8px");
+    await expect(rowValue(page, "padding-right")).toHaveText("12px");
+    await expect(rowValue(page, "padding-bottom")).toHaveText("8px");
+    await expect(rowValue(page, "padding-left")).toHaveText("12px");
+    for (const property of PADDING_PROPERTIES)
+      await expectAppliedTokens(page, property, ["--ds-space-050"]);
   });
 
   test("expanded sides name only their component of a two-token shorthand", async ({ page }) => {
     await inspect(page, "specs-split-padding-button");
     await pinAndReach(page, "padding");
-    await expect(specTokens(page, "padding")).toHaveText(["--vertical, --horizontal"]);
+    await expectAppliedTokens(page, "padding", ["--vertical", "--horizontal"]);
     await expandSpecRow(page, "padding");
     await expect(page.locator(PINNED_PANEL_SELECTOR)).toHaveCount(1);
-    await expect(specTokens(page, "padding-top")).toHaveText(["--vertical"]);
-    await expect(specTokens(page, "padding-bottom")).toHaveText(["--vertical"]);
-    await expect(specTokens(page, "padding-left")).toHaveText(["--horizontal"]);
-    await expect(specTokens(page, "padding-right")).toHaveText(["--horizontal"]);
-    await expect(specTokens(page, "padding")).toHaveText(["--vertical, --horizontal"]);
+    await expectAppliedTokens(page, "padding-top", ["--vertical"]);
+    await expectAppliedTokens(page, "padding-bottom", ["--vertical"]);
+    await expectAppliedTokens(page, "padding-left", ["--horizontal"]);
+    await expectAppliedTokens(page, "padding-right", ["--horizontal"]);
   });
 
-  test("reopening Changes pinned keeps a corner clear of its element", async ({
-    page,
-    reactGrab,
-  }) => {
+  test("reopening Changes pinned keeps a corner clear of its element", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 1200 });
     await page.getByTestId("specs-box-button").evaluate((element) => {
       element.style.left = "1300px";
@@ -923,8 +1368,7 @@ test.describe("expanded specs and ratio lock", () => {
     await inspect(page, "specs-box-button");
     await pinAndReach(page, "padding");
     await typeValue(page, "padding", "20px");
-    await expect(page.locator(PANEL_SELECTOR)).toHaveCSS("left", "12px");
-    await reactGrab.deactivate();
+    await page.evaluate(() => window.__REACT_GRAB__?.deactivate());
     await page.locator('[data-react-grab-toolbar-action="style-changes"]').click();
     await page.locator("[data-react-grab-changes-configure]").click();
     await expect(page.locator(PINNED_PANEL_SELECTOR)).toHaveAttribute("data-pin-locked", "");

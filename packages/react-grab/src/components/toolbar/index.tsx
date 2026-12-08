@@ -43,7 +43,7 @@ import {
   MOVE_TOOL_KEY,
   AUTO_SCREENSHOT_TOOL_KEY,
   SPACING_TOOL_KEY,
-  SPECS_TOOL_KEY,
+  STYLE_PALETTE_SHORTCUT,
   PAUSE_HOLD_KEY_LABEL,
   PAUSED_ANNOUNCEMENT,
   RESUMED_ANNOUNCEMENT,
@@ -201,8 +201,7 @@ export const Toolbar: Component<ToolbarProps> = (props) => {
     !drag.isDragging() &&
     !drag.isSnapping();
   const isGrabTool = () => (props.annotationTool ?? "grab") === "grab";
-  // Specs, Spacing and Screenshot serve what Grab hovers and copies, so they
-  // join the toolbar only while Grab is the tool in hand.
+  // Style, Spacing and Screenshot join the toolbar while Grab is the tool in hand.
   const isGrabToolOn = () => isCurrentActionActive() && isGrabTool();
   const getSelectionToolTooltipShortcut = (tool: SelectionTool) =>
     getSelectionToolShortcut(
@@ -896,6 +895,7 @@ export const Toolbar: Component<ToolbarProps> = (props) => {
         ref={containerRef}
         data-react-grab-ignore-events
         data-react-grab-toolbar
+        data-react-grab-toolbar-edge={snapEdge()}
         class={cn(
           "fixed left-0 top-0 font-sans text-[13px] antialiased select-none",
           getCursorClass(),
@@ -1066,7 +1066,7 @@ export const Toolbar: Component<ToolbarProps> = (props) => {
                 <ToolbarActionButton
                   actionId={SPECS_ACTION_ID}
                   keepsPageFocus
-                  label="Show design specs on hover"
+                  label="Show style palette on hover"
                   isActive={Boolean(props.isSpecsEnabled)}
                   class={actionButtonClass}
                   wrapperClass={actionButtonWrapperClass()}
@@ -1075,14 +1075,14 @@ export const Toolbar: Component<ToolbarProps> = (props) => {
                   icon={
                     <IconSpecs
                       size={TOOLBAR_ACTION_ICON_SIZE_PX}
-                      isFilled={Boolean(props.isSpecsEnabled)}
+                      isFilled={props.isSpecsEnabled}
                       class={actionIconClass(Boolean(props.isSpecsEnabled))}
                     />
                   }
                   tooltipVisible={isActionHovered(SPECS_ACTION_ID)}
                   tooltipPosition={tooltipPosition()}
-                  tooltip="Specs"
-                  tooltipShortcut={SPECS_TOOL_KEY}
+                  tooltip="Style"
+                  tooltipShortcut={STYLE_PALETTE_SHORTCUT}
                 />
                 <ToolbarActionButton
                   actionId={REDLINES_ACTION_ID}

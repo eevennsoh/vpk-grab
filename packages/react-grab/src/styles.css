@@ -6,6 +6,100 @@
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+@utility overlay-section-label {
+  @apply font-sans text-[11px] leading-4 font-normal tracking-normal normal-case text-[var(--rg-text-secondary)];
+}
+
+[data-react-grab-specs-body] {
+  --rg-scrollbar-thumb: color-mix(in srgb, var(--rg-text-secondary) 80%, var(--rg-panel-bg));
+  scrollbar-width: thin;
+  scrollbar-color: var(--rg-scrollbar-thumb) transparent;
+}
+
+[data-react-grab-specs-ratio-lock][hidden] {
+  display: none;
+}
+
+[data-react-grab-specs-dimensions]:has(> [data-react-grab-specs-ratio-lock]:not([hidden]))
+  [data-react-grab-spec-value-spacer] {
+  min-inline-size: var(--rg-specs-ratio-control-space);
+}
+
+[data-react-grab-specs-ratio-lock] {
+  --rg-specs-ratio-color: var(--rg-text-secondary);
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 50%;
+  inset-inline-start: var(--rg-specs-ratio-control-offset);
+  inline-size: calc(
+    var(--rg-specs-ratio-connector-width) + var(--rg-specs-ratio-icon-size) +
+      var(--rg-specs-ratio-control-hit-padding)
+  );
+  padding-inline-end: calc(var(--rg-specs-ratio-icon-size) / 2);
+  translate: calc(var(--rg-specs-ratio-icon-size) - 100%) -50%;
+}
+
+[data-react-grab-specs-ratio-lock]:enabled:is(:hover, :focus-visible) {
+  --rg-specs-ratio-color: var(--rg-text-primary);
+}
+
+[data-react-grab-specs-ratio-lock]:focus-visible {
+  outline: 1px solid var(--rg-text-primary);
+  outline-offset: -1px;
+}
+
+@media (hover: hover) {
+  [data-react-grab-specs-dimensions]:not(
+      :hover,
+      :focus-within,
+      :has([data-react-grab-spec-menu-trigger][aria-expanded="true"])
+    )
+    [data-react-grab-specs-ratio-lock]:not([aria-pressed="true"]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+[data-react-grab-specs-ratio-lock]::before,
+[data-react-grab-specs-ratio-lock]::after {
+  position: absolute;
+  inset-inline-end: var(--rg-specs-ratio-icon-size);
+  inline-size: var(--rg-specs-ratio-connector-width);
+  block-size: calc(var(--rg-specs-ratio-connector-height) - var(--rg-specs-ratio-connector-gap));
+  border-inline-end: 1px solid var(--rg-specs-ratio-color);
+  pointer-events: none;
+  content: "";
+}
+
+[data-react-grab-specs-ratio-lock]::before {
+  inset-block-end: calc(50% + var(--rg-specs-ratio-connector-gap));
+  border-block-start: 1px solid var(--rg-specs-ratio-color);
+}
+
+[data-react-grab-specs-ratio-lock]::after {
+  inset-block-start: calc(50% + var(--rg-specs-ratio-connector-gap));
+  border-block-end: 1px solid var(--rg-specs-ratio-color);
+}
+
+@supports not (scrollbar-color: auto) {
+  [data-react-grab-specs-body] {
+    scrollbar-width: auto;
+  }
+
+  [data-react-grab-specs-body]::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  [data-react-grab-specs-body]::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  [data-react-grab-specs-body]::-webkit-scrollbar-thumb {
+    background: var(--rg-scrollbar-thumb);
+    border-radius: 999px;
+  }
+}
+
 :host {
   all: initial;
   direction: ltr;
@@ -124,18 +218,12 @@
 }
 
 @keyframes icon-loader-spin {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-  100% {
-    opacity: 0.2;
+  to {
+    transform: rotate(360deg);
   }
 }
 
-.icon-loader-bar {
+.icon-loader {
   animation: icon-loader-spin 0.5s linear infinite;
 }
 
@@ -168,6 +256,67 @@
 .animate-shake-vertical {
   animation: shake 0.3s ease-out;
   will-change: translate;
+}
+
+@keyframes completion-checkmark-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: var(--ease-spring);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+}
+
+@keyframes completion-feedback-appear {
+  from,
+  30% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes completion-feedback-disappear {
+  from,
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .completion-checkmark,
+  .completion-copied-label,
+  .completion-checkmark + .completion-destination-icon,
+  .completion-prompt-placeholder {
+    animation-duration: var(--rg-completion-feedback-transition);
+    animation-delay: var(--rg-completion-feedback-hold);
+    animation-timing-function: ease-in-out;
+    animation-fill-mode: both;
+  }
+
+  .completion-checkmark {
+    animation-name: completion-checkmark-exit;
+  }
+
+  .completion-checkmark + .completion-destination-icon,
+  .completion-prompt-placeholder {
+    animation-name: completion-feedback-appear;
+  }
+
+  .completion-copied-label {
+    animation-name: completion-feedback-disappear;
+  }
 }
 
 @keyframes tooltip-fade-in {

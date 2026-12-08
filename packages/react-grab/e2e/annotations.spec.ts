@@ -2,13 +2,7 @@
 // Move tool that selects, drags and deletes them.
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, type ReactGrabPageObject } from "./fixtures.js";
-import {
-  inspect,
-  installSpecsFixture,
-  pinAndReach,
-  specRow,
-  switchOnSpecs,
-} from "./specs-panel-fixture.js";
+import { inspect, installSpecsFixture, pinAndReach, specRow } from "./specs-panel-fixture.js";
 import {
   NON_NATIVE_ACTIVATION_KEY,
   RECTANGLE_START_PX,
@@ -1163,7 +1157,6 @@ test.describe("Tool cycling with the platform modifier and an arrow", () => {
       page,
     }) => {
       await installSpecsFixture(page);
-      await switchOnSpecs(page);
       await inspect(page, "specs-token-button");
       await pinAndReach(page, "padding");
       const row = specRow(page, "padding");
@@ -1389,7 +1382,7 @@ test.describe("Grab, Pen, Rectangle and Text are one choice", () => {
     await expect.poll(() => reactGrab.isToolbarVisible(), { timeout: 3000 }).toBe(true);
   });
 
-  test("Specs and Spacing show only while Grab is the tool in hand", async ({
+  test("Spacing and Screenshot show only while Grab is the tool in hand", async ({
     reactGrab,
     page,
   }) => {
@@ -1411,10 +1404,7 @@ test.describe("Grab, Pen, Rectangle and Text are one choice", () => {
     await expect(inspectTools).toHaveAttribute("data-revealed", "");
   });
 
-  test("1, 2 and 3 leave the drawing tool in hand and Specs, Spacing and Screenshot off", async ({
-    reactGrab,
-    page,
-  }) => {
+  test("Style and Grab shortcuts leave the drawing tool in hand", async ({ reactGrab, page }) => {
     await reactGrab.activate();
     await page.mouse.move(EMPTY_POSITION.x, EMPTY_POSITION.y);
     for (const toolActionId of [
@@ -1498,20 +1488,14 @@ test.describe("Number keys pick up the toolbar's tools", () => {
     await page.mouse.move(EMPTY_POSITION.x, EMPTY_POSITION.y);
   });
 
-  test("1 and 2 switch Specs and Spacing on and off", async ({ page }) => {
-    const specs = toolbarAction(page, "inspect-specs");
+  test("2 switches Spacing on and off", async ({ page }) => {
     const spacing = toolbarAction(page, "inspect-redlines");
-    await expect(specs).toHaveAttribute("aria-pressed", "false");
     await expect(spacing).toHaveAttribute("aria-pressed", "false");
 
-    await page.keyboard.press("1");
-    await expect(specs).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("2");
     await expect(spacing).toHaveAttribute("aria-pressed", "true");
 
-    await page.keyboard.press("1");
     await page.keyboard.press("2");
-    await expect(specs).toHaveAttribute("aria-pressed", "false");
     await expect(spacing).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -1525,31 +1509,22 @@ test.describe("Number keys pick up the toolbar's tools", () => {
     );
   });
 
-  test("Specs and Spacing start off and are remembered after a reload", async ({
-    reactGrab,
-    page,
-  }) => {
-    const specs = toolbarAction(page, "inspect-specs");
+  test("Spacing starts off and is remembered after a reload", async ({ reactGrab, page }) => {
     const spacing = toolbarAction(page, "inspect-redlines");
-    await expect(specs).toHaveAttribute("aria-pressed", "false");
     await expect(spacing).toHaveAttribute("aria-pressed", "false");
 
-    await page.keyboard.press("1");
     await page.keyboard.press("2");
     await expect(spacing).toHaveAttribute("aria-pressed", "true");
     await page.reload();
     await expect.poll(() => reactGrab.isToolbarVisible(), { timeout: 3000 }).toBe(true);
     await reactGrab.activate();
-    await expect(specs).toHaveAttribute("aria-pressed", "true");
     await expect(spacing).toHaveAttribute("aria-pressed", "true");
 
-    await specs.click();
     await spacing.click();
     await expect(spacing).toHaveAttribute("aria-pressed", "false");
     await page.reload();
     await expect.poll(() => reactGrab.isToolbarVisible(), { timeout: 3000 }).toBe(true);
     await reactGrab.activate();
-    await expect(specs).toHaveAttribute("aria-pressed", "false");
     await expect(spacing).toHaveAttribute("aria-pressed", "false");
   });
 });
@@ -1623,9 +1598,7 @@ test.describe("The screenshot toggle", () => {
     await page.keyboard.press("4");
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(toolbarAction(page, "copy")).toHaveAttribute("aria-pressed", "true");
-    for (const actionId of ["inspect-specs", "inspect-redlines"]) {
-      await expect(toolbarAction(page, actionId)).toHaveAttribute("aria-pressed", "false");
-    }
+    await expect(toolbarAction(page, "inspect-redlines")).toHaveAttribute("aria-pressed", "false");
 
     await toolbarAction(page, "annotate-pen").click();
     await page.mouse.move(EMPTY_POSITION.x, EMPTY_POSITION.y);
@@ -2037,7 +2010,7 @@ test.describe("Rectangle and drawing shortcuts", () => {
     await page.keyboard.press("4");
     await expect(page.locator("body")).toHaveAttribute("data-page-key", "4");
     await expect(toolbarAction(page, "copy")).toHaveAttribute("aria-pressed", "true");
-    for (const actionId of ["inspect-specs", "inspect-redlines", "auto-screenshot"]) {
+    for (const actionId of ["inspect-redlines", "auto-screenshot"]) {
       await expect(toolbarAction(page, actionId)).toHaveAttribute("aria-pressed", "false");
     }
     for (const tool of ["pen", "rectangle", "text"]) {

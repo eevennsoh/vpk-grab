@@ -1,4 +1,13 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show, type Component } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+  type Component,
+} from "solid-js";
 import {
   SPECS_INPUT_ATTRIBUTE,
   SPECS_PANEL_MARGIN_PX,
@@ -9,6 +18,7 @@ import {
 } from "../../constants.js";
 import type { ElementSpecRow, SpecValueOption } from "../../types.js";
 import { cn } from "../../utils/cn.js";
+import { getSpecTokens } from "../../utils/get-spec-tokens.js";
 import { getSpecValueOptions } from "../../utils/get-spec-value-options.js";
 import { getVisualViewport } from "../../utils/get-visual-viewport.js";
 import { registerOverlayDismiss } from "../../utils/register-overlay-dismiss.js";
@@ -22,21 +32,31 @@ interface SpecValueMenuProps {
   onClose: () => void;
 }
 
-const isCurrentOption = (row: ElementSpecRow, option: SpecValueOption): boolean => {
-  if (option.kind === "keyword") return row.override?.value === option.value;
-  if (row.override?.token) return row.override.token === option.label;
-  return row.tokens?.some((token) => token.split(/[ ,]/)[0] === option.label) ?? false;
-};
-
 // The tokens and keywords a row can take, under a filter box. Options are
 // read once when the menu opens: a token set redefined while it is open is
 // picked up the next time it opens.
 export const SpecValueMenu: Component<SpecValueMenuProps> = (props) => {
   let menuRef: HTMLDivElement | undefined;
   let filterInputRef: HTMLInputElement | undefined;
+  const property = props.row.property;
+  const override = props.row.override;
+  const hasLiteralOverride =
+    override?.value && !override.longhands?.length && !override.value.includes("var(");
+  const usedTokens = new Set(
+    override?.isOff || hasLiteralOverride
+      ? []
+      : override?.token && !override.longhands?.length
+        ? [override.token]
+        : getSpecTokens(props.element, [property]).get(property),
+  );
+  const options = getSpecValueOptions(props.element, property, usedTokens);
+  const isUsedToken = (option: SpecValueOption) =>
+    option.kind === "token" && usedTokens.has(option.label);
+  const currentIndex = usedTokens.size === 1 ? options.findIndex(isUsedToken) : -1;
+  const listId = createUniqueId();
+  const optionId = (index: number) => `${listId}-${index}`;
   const [filterText, setFilterText] = createSignal("");
-  const [highlightedIndex, setHighlightedIndex] = createSignal(0);
-  const options = getSpecValueOptions(props.element, props.row.property);
+  const [highlightedIndex, setHighlightedIndex] = createSignal(currentIndex);
 
   const filteredOptions = createMemo(() => {
     const query = filterText().trim().toLowerCase();
@@ -87,7 +107,13 @@ export const SpecValueMenu: Component<SpecValueMenuProps> = (props) => {
         event.preventDefault();
         if (optionCount === 0) return;
         const step = event.key === "ArrowDown" ? 1 : -1;
-        setHighlightedIndex((index) => (index + step + optionCount) % optionCount);
+        setHighlightedIndex((index) =>
+          index < 0
+            ? step === 1
+              ? 0
+              : optionCount - 1
+            : (index + step + optionCount) % optionCount,
+        );
         scrollHighlightedIntoView();
         return;
       }
@@ -103,10 +129,18 @@ export const SpecValueMenu: Component<SpecValueMenuProps> = (props) => {
       isOpen: () => true,
       onDismiss: () => props.onClose(),
       shouldIgnorePointerEvent: (event) =>
-        Boolean(menuRef && event.composedPath().includes(menuRef)),
+        event
+          .composedPath()
+          .some(
+            (target) =>
+              target === menuRef ||
+              (target instanceof Element &&
+                target.matches('[data-react-grab-spec-menu-trigger][aria-expanded="true"]')),
+          ),
     });
     onCleanup(unregisterDismiss);
     filterInputRef?.focus();
+    scrollHighlightedIntoView();
   });
 
   return (
@@ -131,17 +165,28 @@ export const SpecValueMenu: Component<SpecValueMenuProps> = (props) => {
         type="text"
         placeholder="Filter tokens and values"
         aria-label="Filter tokens and values"
+        aria-controls={listId}
+        aria-activedescendant={
+          filteredOptions()[highlightedIndex()] ? optionId(highlightedIndex()) : undefined
+        }
         autocomplete="off"
         spellcheck={false}
         class="m-0 px-2.5 py-1.5 border-0 border-b border-[var(--rg-border-subtle)] bg-transparent font-mono text-[11px] leading-4 text-[var(--rg-text-primary)] outline-none"
         value={filterText()}
         onInput={(event) => {
-          setFilterText(event.currentTarget.value);
-          setHighlightedIndex(0);
+          const text = event.currentTarget.value;
+          setFilterText(text);
+          setHighlightedIndex(text.trim() ? 0 : currentIndex);
+          queueMicrotask(scrollHighlightedIntoView);
         }}
         onKeyDown={handleKeyDown}
       />
-      <div role="listbox" aria-label={`${props.row.property} options`} class="overflow-y-auto py-1">
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={`${property} options`}
+        class="overflow-y-auto py-1"
+      >
         <Show
           when={filteredOptions().length > 0}
           fallback={
@@ -151,43 +196,53 @@ export const SpecValueMenu: Component<SpecValueMenuProps> = (props) => {
           }
         >
           <For each={filteredOptions()}>
-            {(option, optionIndex) => (
-              <div
-                role="option"
-                data-react-grab-spec-option={option.label}
-                data-option-index={optionIndex()}
-                aria-selected={isCurrentOption(props.row, option)}
-                class={cn(
-                  "flex items-center gap-1.5 mx-1 px-1.5 h-[22px] rounded-[6px] cursor-pointer text-[11px] leading-4",
-                  optionIndex() === highlightedIndex() && "bg-[var(--rg-surface-hover)]",
-                )}
-                onPointerEnter={() => setHighlightedIndex(optionIndex())}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectOption(option)}
-              >
-                <span class="shrink-0 w-3 flex items-center justify-center">
-                  <Show when={isCurrentOption(props.row, option)}>
-                    <IconCheck size={11} class="text-[var(--rg-text-primary)]" />
+            {(option, optionIndex) => {
+              const isUsed = isUsedToken(option);
+              return (
+                <div
+                  role="option"
+                  id={optionId(optionIndex())}
+                  data-react-grab-spec-option={option.label}
+                  data-react-grab-spec-current-token={isUsed ? "" : undefined}
+                  data-option-index={optionIndex()}
+                  aria-selected={isUsed && usedTokens.size === 1}
+                  aria-label={
+                    isUsed && usedTokens.size > 1
+                      ? `${option.label} ${option.resolvedValue}, used in this value`
+                      : undefined
+                  }
+                  class={cn(
+                    "flex items-center gap-1.5 mx-1 px-1.5 h-[22px] rounded-[6px] cursor-pointer text-[11px] leading-4",
+                    optionIndex() === highlightedIndex() && "bg-[var(--rg-surface-hover)]",
+                  )}
+                  onPointerEnter={() => setHighlightedIndex(optionIndex())}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => selectOption(option)}
+                >
+                  <span class="shrink-0 w-3 flex items-center justify-center">
+                    <Show when={isUsed}>
+                      <IconCheck size={11} class="text-[var(--rg-accent)]" />
+                    </Show>
+                  </span>
+                  <Show when={option.swatchColor}>
+                    <span
+                      aria-hidden="true"
+                      class="shrink-0 size-[10px] rounded-[2.5px] border border-[var(--rg-border-button)]"
+                      style={{ "background-color": option.swatchColor }}
+                    />
                   </Show>
-                </span>
-                <Show when={option.swatchColor}>
                   <span
-                    aria-hidden="true"
-                    class="shrink-0 size-[10px] rounded-[2.5px] border border-[var(--rg-border-button)]"
-                    style={{ "background-color": option.swatchColor }}
+                    class="min-w-0 flex-1 font-mono text-[var(--rg-text-primary)] overflow-hidden text-ellipsis whitespace-nowrap"
+                    title={option.label}
+                    textContent={option.label}
                   />
-                </Show>
-                <span
-                  class="min-w-0 flex-1 font-mono text-[var(--rg-text-primary)] overflow-hidden text-ellipsis whitespace-nowrap"
-                  title={option.label}
-                  textContent={option.label}
-                />
-                <span
-                  class="shrink-0 max-w-[45%] font-mono tabular-nums text-[var(--rg-text-secondary)] overflow-hidden text-ellipsis whitespace-nowrap"
-                  textContent={option.resolvedValue}
-                />
-              </div>
-            )}
+                  <span
+                    class="shrink-0 max-w-[45%] font-mono tabular-nums text-[var(--rg-text-secondary)] overflow-hidden text-ellipsis whitespace-nowrap"
+                    textContent={option.resolvedValue}
+                  />
+                </div>
+              );
+            }}
           </For>
         </Show>
       </div>

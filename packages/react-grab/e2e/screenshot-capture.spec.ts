@@ -53,8 +53,8 @@ import {
   getCenter,
   inspect,
   installSpecsFixture,
+  openStylePalette,
   pinAndReach,
-  switchOnSpecs,
 } from "./specs-panel-fixture.js";
 
 const TODO_ITEM_SELECTOR = "[data-testid='todo-list'] li span";
@@ -641,7 +641,6 @@ test.describe("Screenshot capture", () => {
     page,
   }) => {
     await installSpecsFixture(page);
-    await switchOnSpecs(page);
     await inspect(page, "specs-token-button");
     const pageCenter = await getCenter(page, "[data-testid='specs-token-button']");
     const grabCursor = await readPageCursor(page);
@@ -679,13 +678,22 @@ test.describe("Screenshot capture", () => {
   });
 
   for (const isAlreadyPinned of [false, true]) {
-    test(`Shift over motionless Specs suspends the camera when ${isAlreadyPinned ? "already pinned" : "Shift pins it"}`, async ({
+    test(`Shift ${isAlreadyPinned ? "over a pinned Specs panel suspends the camera" : "keeps the camera ready when pinning a nearby Specs preview"}`, async ({
       page,
     }) => {
       await installSpecsFixture(page);
-      await switchOnSpecs(page);
+      if (!isAlreadyPinned) {
+        await page.setViewportSize(MOTIONLESS_SPECS_VIEWPORT_PX);
+        await page.getByTestId("specs-token-button").evaluate((element) => {
+          Object.assign(element.style, {
+            position: "fixed",
+            inset: "0",
+            width: "100vw",
+            height: "100vh",
+          });
+        });
+      }
       await inspect(page, "specs-token-button");
-      if (!isAlreadyPinned) await page.setViewportSize(MOTIONLESS_SPECS_VIEWPORT_PX);
       if (isAlreadyPinned) {
         await pinAndReach(page, "padding");
         await page.locator(SPECS_PIN_SELECTOR).click();
@@ -700,10 +708,12 @@ test.describe("Screenshot capture", () => {
       await expect(page.locator("[data-react-grab-specs-panel]")).toBeVisible();
       const panelBounds = await page.locator("[data-react-grab-specs-panel]").boundingBox();
       if (!panelBounds) throw new Error("Specs panel has no bounds");
-      expect(panelCenter.x).toBeGreaterThan(panelBounds.x);
-      expect(panelCenter.x).toBeLessThan(panelBounds.x + panelBounds.width);
-      expect(panelCenter.y).toBeGreaterThan(panelBounds.y);
-      expect(panelCenter.y).toBeLessThan(panelBounds.y + panelBounds.height);
+      const isPointerOverPanel =
+        panelCenter.x > panelBounds.x &&
+        panelCenter.x < panelBounds.x + panelBounds.width &&
+        panelCenter.y > panelBounds.y &&
+        panelCenter.y < panelBounds.y + panelBounds.height;
+      expect(isPointerOverPanel).toBe(isAlreadyPinned);
       const grabCursor = await readPageCursor(page);
       await page.evaluate(() => {
         window.addEventListener(
@@ -719,8 +729,12 @@ test.describe("Screenshot capture", () => {
       await page.keyboard.down("Shift");
       try {
         await expect(page.locator(PINNED_PANEL_SELECTOR)).toBeVisible();
-        await expect(page.locator("html")).toHaveAttribute("data-specs-shift-cursor", grabCursor);
-        await expect.poll(() => readPageCursor(page)).toBe(grabCursor);
+        const expectedCursor = isAlreadyPinned ? grabCursor : new RegExp(CAMERA_CURSOR_HOTSPOT);
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-specs-shift-cursor",
+          expectedCursor,
+        );
+        await expect.poll(() => readPageCursor(page)).toMatch(expectedCursor);
       } finally {
         await page.keyboard.up("Shift");
       }
@@ -733,7 +747,6 @@ test.describe("Screenshot capture", () => {
 
   test("a Shift+drag starting on Specs never starts a screenshot", async ({ reactGrab, page }) => {
     await installSpecsFixture(page);
-    await switchOnSpecs(page);
     await inspect(page, "specs-token-button");
     await page.keyboard.down("Shift");
     const panelCenter = await getCenter(page, "[data-react-grab-specs-header]");
@@ -753,7 +766,6 @@ test.describe("Screenshot capture", () => {
     page,
   }) => {
     await installSpecsFixture(page);
-    await switchOnSpecs(page);
     await inspect(page, "specs-token-button");
     await page.keyboard.down("Shift");
     const panelCenter = await getCenter(page, "[data-react-grab-specs-header]");
@@ -817,7 +829,6 @@ test.describe("Screenshot capture", () => {
 
   test("a Shift-pinned specs panel lets go once a screenshot drag moves", async ({ page }) => {
     await installSpecsFixture(page);
-    await switchOnSpecs(page);
     await inspect(page, "specs-token-button");
     const pressPoint = await getCenter(page, "[data-testid='specs-token-button']");
 
@@ -1444,12 +1455,9 @@ const injectAnchorThatLeavesOnCopy = (page: Page) =>
 
 const lockSpecsPinWithPill = async (reactGrab: ReactGrabPageObject, page: Page) => {
   await installSpecsFixture(page);
-  await switchOnSpecs(page);
   await grabKeepingGrabActive(reactGrab, page, "[data-testid='specs-plain-button']");
-  await pinAndReach(page, "padding");
+  await openStylePalette(page);
   const pinButton = page.locator(SPECS_PIN_SELECTOR);
-  await pinButton.focus();
-  await page.keyboard.press("Enter");
   await expect(pinButton).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(PINNED_PANEL_SELECTOR)).toHaveCount(1);
   await expect(getCompletion(reactGrab)).toHaveCount(1);

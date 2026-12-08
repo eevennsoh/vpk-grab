@@ -6,7 +6,13 @@ import {
   POINTER_SETTLE_DELAY_MS,
 } from "./constants.js";
 import { getCopyEventCount, installClipboardRecorder } from "./screenshot-fixture.js";
-import { installSpecsFixture, pinAndReach, specRow, switchOnSpecs } from "./specs-panel-fixture.js";
+import {
+  installSpecsFixture,
+  inspect,
+  openStylePalette,
+  pinAndReach,
+  specRow,
+} from "./specs-panel-fixture.js";
 
 interface ReviewCopyWindow extends Window {
   releaseReviewCopy?: () => void;
@@ -822,11 +828,10 @@ test.describe("Enter and Escape review corrections", () => {
   }) => {
     await installSpecsFixture(page);
     await reactGrab.activate();
-    await switchOnSpecs(page);
     await reactGrab.hoverUntilSelected("[data-testid='specs-plain-button']");
     await page.keyboard.press("Enter");
     await expect(page.locator(promptSelector)).toBeFocused();
-    await pinAndReach(page, "padding");
+    await openStylePalette(page);
     await specRow(page, "padding").locator("[data-react-grab-spec-menu-trigger]").focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("[data-react-grab-spec-value-menu]")).toBeVisible();
@@ -839,9 +844,9 @@ test.describe("Enter and Escape review corrections", () => {
 
   test("Enter over Specs never copies a stale page target", async ({ reactGrab, page }) => {
     await installClipboardRecorder(page);
+    await installSpecsFixture(page);
     await reactGrab.activate();
-    await switchOnSpecs(page);
-    await reactGrab.hoverUntilSelected(targetSelector);
+    await inspect(page, "specs-token-button");
     await pinAndReach(page, "padding");
     await page.keyboard.press("Enter");
     expect(await getCopyEventCount(page)).toBe(0);

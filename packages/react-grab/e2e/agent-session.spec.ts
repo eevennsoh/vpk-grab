@@ -7,7 +7,8 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { Page } from "@playwright/test";
-import { AGENT_DIRECTORY_URL } from "../src/constants.js";
+import { AGENT_DIRECTORY_URL, AGENT_GRAB_DEFAULT_PROMPT } from "../src/constants.js";
+import { CLIPBOARD_ICON_PATHS, ROBOT_2_ICON_PATHS } from "../src/material-icon-paths.js";
 import { expect, test } from "./fixtures.js";
 
 interface Delivery {
@@ -65,6 +66,117 @@ const send = async (page: Page, prompt: string) => {
   await input.fill(prompt);
   await input.press("Enter");
 };
+
+test("the grab destination shows provider icons and holds its layout when switching", async ({
+  page,
+}) => {
+  const providers = [
+    { label: "OpenAI Codex", icon: "codex" },
+    { label: "Claude Code", icon: "claude" },
+    { label: "Cursor", icon: "cursor" },
+    { label: "GitHub Copilot", icon: "copilot" },
+    { label: "Gemini CLI", icon: "gemini" },
+    { label: "Rovo Dev", icon: "rovo-dev" },
+    { label: "A much longer name for a custom coding agent", icon: "robot" },
+  ];
+  const port = 49827;
+  const corsHeaders = { "access-control-allow-origin": "*" };
+  await page.route(AGENT_DIRECTORY_URL, (route) =>
+    route.fulfill({
+      headers: corsHeaders,
+      json: providers.map(({ label }, index) => ({
+        id: `496c0cd3-2801-4804-a90a-00000000000${index}`,
+        label,
+        worktree: "test-worktree",
+        port,
+      })),
+    }),
+  );
+  await page.route(`http://127.0.0.1:${port}/*`, (route) =>
+    route.fulfill({ status: 204, headers: corsHeaders }),
+  );
+
+  await page.goto("/");
+  await grab(page);
+  const pill = page.locator("[data-react-grab-completion]");
+  const trigger = pill.getByRole("button", { name: /^Grab destination:/ });
+  const menu = page.getByRole("menu", { name: "Grab destination" });
+  const clipboard = menu.getByRole("menuitemradio", { name: "Copy to clipboard" });
+  const prompt = pill.getByRole("textbox");
+  const icon = "[data-react-grab-destination-icon]";
+  const geometry = () =>
+    Promise.all([
+      pill.boundingBox(),
+      trigger.boundingBox(),
+      prompt.boundingBox(),
+      pill.getByRole("button", { name: "Copy image" }).boundingBox(),
+      pill.getByRole("button", { name: "Dismiss" }).boundingBox(),
+    ]);
+
+  await expect(trigger).toHaveAccessibleName("Grab destination: Clipboard");
+  await expect(trigger).toHaveText("");
+  await expect(pill.locator(":scope > div > svg")).toHaveCount(0);
+  await expect(prompt).toBeDisabled();
+  await expect(prompt).not.toBeFocused();
+  await expect(pill.locator(".completion-copied-label")).toHaveText("Copied");
+  await expect(prompt).toBeEnabled();
+  await expect(trigger.locator(".completion-checkmark")).toHaveCount(0);
+  await expect(trigger.locator(".completion-destination-icon")).toHaveCSS("opacity", "1");
+  await expect(pill.locator(".completion-copied-label")).toHaveCount(0);
+  await expect(prompt).toHaveAttribute("placeholder", "Optional context");
+  await expect(trigger.locator(icon)).toHaveAttribute(
+    "data-react-grab-destination-icon",
+    "clipboard",
+  );
+  await expect(trigger.locator(icon).locator("path")).toHaveAttribute(
+    "d",
+    CLIPBOARD_ICON_PATHS.filled,
+  );
+  const initialGeometry = await geometry();
+  for (const provider of providers) {
+    await trigger.click();
+    await expect(clipboard.locator(icon)).toHaveAttribute(
+      "data-react-grab-destination-icon",
+      "clipboard",
+    );
+    const row = menu.getByRole("menuitemradio", { name: new RegExp(provider.label) });
+    await expect(row.locator(icon)).toHaveAttribute(
+      "data-react-grab-destination-icon",
+      provider.icon,
+    );
+    await expect
+      .poll(() =>
+        row.locator(icon).evaluate((element) => {
+          const image = element.querySelector("img");
+          return image
+            ? image.complete && image.naturalWidth > 0
+            : Boolean(element.querySelector("svg path[d]"));
+        }),
+      )
+      .toBe(true);
+    await row.click();
+    await expect(trigger).toHaveAccessibleName(`Grab destination: ${provider.label}`);
+    await expect(trigger).toHaveText("");
+    await expect(trigger.locator(icon)).toHaveAttribute(
+      "data-react-grab-destination-icon",
+      provider.icon,
+    );
+    await expect.poll(geometry).toEqual(initialGeometry);
+  }
+  await expect(trigger.locator(icon).locator("path")).toHaveAttribute(
+    "d",
+    ROBOT_2_ICON_PATHS.filled,
+  );
+
+  await prompt.fill("Keep this draft while changing destinations.");
+  await prompt.click({ trial: true });
+  const draftGeometry = await geometry();
+  await trigger.click();
+  await clipboard.click();
+  await expect(trigger).toHaveAccessibleName("Grab destination: Clipboard");
+  await expect(prompt).toHaveValue("Keep this draft while changing destinations.");
+  await expect.poll(geometry).toEqual(draftGeometry);
+});
 
 test("two tabs deliver prompts and PNGs only to their paired conversations across worktrees", async ({
   reactGrab,
@@ -134,11 +246,11 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await reactGrab.hoverUntilSelected("[data-testid='todo-list'] li:first-child span");
     await page.mouse.down();
     await page.mouse.up();
-    const trigger = page.getByRole("button", { name: "Grab destination: Clipboard only" });
+    const trigger = page.getByRole("button", { name: "Grab destination: Clipboard" });
     const pill = page.locator("[data-react-grab-completion]").first();
     const menu = page.getByRole("menu", { name: "Grab destination" });
     const toolbarIcon = page.getByRole("button", { name: "Collapse toolbar" }).locator("svg");
-    const destinationIcon = trigger.locator("svg");
+    const destinationChevron = trigger.locator("svg").last();
     const iconGeometry = (icon: typeof toolbarIcon) =>
       icon.evaluate((element) => {
         const style = getComputedStyle(element);
@@ -149,12 +261,12 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
           color: style.color,
         };
       });
-    expect(await iconGeometry(destinationIcon)).toEqual(await iconGeometry(toolbarIcon));
+    expect(await iconGeometry(destinationChevron)).toEqual(await iconGeometry(toolbarIcon));
     const initialPill = await pill.boundingBox();
     await trigger.click();
     const firstRecipient = page.getByRole("menuitemradio", { name: /Claude toolbar/ });
     await expect(firstRecipient).toBeVisible();
-    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard only" })).toBeChecked();
+    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard" })).toBeChecked();
     await expect(menu.getByText("Refresh", { exact: true })).toHaveCount(0);
     await expect(menu).toBeInViewport({ ratio: 1 });
     expect(await pill.boundingBox()).toEqual(initialPill);
@@ -183,17 +295,18 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await grab(secondTab);
     await expect(secondTab.getByPlaceholder("Optional context")).toBeVisible();
     const linkedTrigger = secondTab.getByRole("button", {
-      name: "Grab destination: Clipboard only",
+      name: "Grab destination: Clipboard",
     });
     await linkedTrigger.click();
     const linkedMenu = secondTab.getByRole("menu", { name: "Grab destination" });
     await expect(linkedMenu.getByRole("menuitemradio").nth(1)).toContainText(third.name);
     await linkedMenu.getByRole("menuitemradio", { name: /Cursor sidebar/ }).click();
-    await expect(secondTab.getByRole("button", { name: /^Grab destination:/ })).toContainText(
-      third.name,
-    );
+    await expect(
+      secondTab.getByRole("button", { name: `Grab destination: ${third.name}` }),
+    ).toBeVisible();
     const toolbarPrompt = page.getByPlaceholder("Message agent");
     await toolbarPrompt.fill("Widen the toolbar");
+    await toolbarPrompt.click({ trial: true });
     const pairedPill = await pill.boundingBox();
     const [fromReader] = await Promise.all([
       first.next(),
@@ -227,6 +340,35 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     }, image.toString("base64"));
     expect(hasRedAnnotation).toBe(true);
 
+    const directPrompts = ["Send directly to Codex", AGENT_GRAB_DEFAULT_PROMPT];
+    const pairedTrigger = page.getByRole("button", { name: "Grab destination: Claude toolbar" });
+    const sendToCodex = menu.getByRole("menuitem", { name: /^Send to Codex toolbar/ });
+    await toolbarPrompt.fill(directPrompts[0]);
+    await pairedTrigger.click();
+    await expect(firstRecipient).toBeChecked();
+    await expect(sendToCodex).toHaveCSS("width", "24px");
+    await expect(sendToCodex).toHaveCSS("height", "24px");
+    await sendToCodex.click();
+    await expect(page.getByText("Request queued", { exact: true })).toBeVisible();
+    await expect(toolbarPrompt).toHaveValue(directPrompts[0]);
+    await expect(pairedTrigger).toBeVisible();
+    await expect
+      .poll(() => second.records.map((record) => record.prompt))
+      .toEqual([directPrompts[0]]);
+
+    await toolbarPrompt.fill("");
+    await pairedTrigger.click();
+    await menu.getByRole("menuitemradio", { name: /Codex toolbar/ }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(sendToCodex).toBeFocused();
+    await sendToCodex.press("Enter");
+    await expect(page.getByText("Request queued", { exact: true })).toBeVisible();
+    await expect.poll(() => second.records.map((record) => record.prompt)).toEqual(directPrompts);
+    await expect(toolbarPrompt).toHaveValue("");
+    await expect(pairedTrigger).toBeVisible();
+    expect(first.records).toHaveLength(1);
+    expect(second.records[1].content).toContain("span");
+
     await page.reload();
     await grab(page);
     // Drop the first receipt after the receiver has accepted the request.
@@ -255,15 +397,18 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await expect(page.getByPlaceholder("Optional context")).toHaveValue("Keep this draft");
     await ready(second.name);
     await page.getByRole("button", { name: /^Grab destination:/ }).click();
-    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard only" })).toBeChecked();
+    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard" })).toBeChecked();
     await page.getByRole("menuitemradio", { name: /Codex toolbar/ }).click();
     await page.getByPlaceholder("Message agent").press("Enter");
     await expect(page.getByText("Request queued", { exact: true })).toBeVisible();
-    expect(second.records.map((record) => record.prompt)).toEqual(["Keep this draft"]);
+    expect(second.records.map((record) => record.prompt)).toEqual([
+      ...directPrompts,
+      "Keep this draft",
+    ]);
     expect(third.records).toHaveLength(1);
 
     await secondTab.getByRole("button", { name: /^Grab destination:/ }).click();
-    await linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard only" }).click();
+    await linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard" }).click();
     await secondTab.reload();
     await grab(secondTab);
     await expect(linkedTrigger).toBeVisible();
@@ -274,13 +419,13 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await expect(linkedMenu.getByRole("menuitemradio", { name: /Cursor sidebar/ })).toHaveCount(0);
     await expect(linkedMenu.getByRole("menuitemradio", { name: /Codex toolbar/ })).toBeVisible();
     await expect(
-      linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard only" }),
+      linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard" }),
     ).toBeChecked();
     await secondTab.keyboard.press("Escape");
     await linkedTrigger.click();
     await expect(linkedMenu.getByRole("menuitemradio", { name: /Codex toolbar/ })).toBeVisible();
     await expect(
-      linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard only" }),
+      linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard" }),
     ).toBeChecked();
     await secondTab.keyboard.press("Escape");
     await secondTab.bringToFront();
@@ -290,7 +435,7 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await expect
       .poll(() => secondTab.evaluate(() => navigator.clipboard.readText()))
       .toContain("Clipboard only test");
-    expect(second.records).toHaveLength(1);
+    expect(second.records).toHaveLength(directPrompts.length + 1);
     expect(third.records).toHaveLength(1);
 
     await expect(clipboardPrompt).toHaveValue("Clipboard only test");
@@ -298,18 +443,19 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await linkedMenu.getByRole("menuitemradio", { name: /Codex toolbar/ }).click();
     const agentPrompt = secondTab.getByPlaceholder("Message agent");
     await expect(agentPrompt).toHaveValue("Clipboard only test");
-    expect(second.records).toHaveLength(1);
+    expect(second.records).toHaveLength(directPrompts.length + 1);
     await agentPrompt.fill("Updated for Codex");
     await agentPrompt.press("Enter");
     await expect(secondTab.getByText("Request queued", { exact: true })).toBeVisible();
     await expect(agentPrompt).toHaveValue("Updated for Codex");
     expect(second.records.map((record) => record.prompt)).toEqual([
+      ...directPrompts,
       "Keep this draft",
       "Updated for Codex",
     ]);
 
     await secondTab.getByRole("button", { name: /^Grab destination:/ }).click();
-    await linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard only" }).click();
+    await linkedMenu.getByRole("menuitemradio", { name: "Copy to clipboard" }).click();
     await expect(clipboardPrompt).toHaveValue("Updated for Codex");
     await clipboardPrompt.press("Enter");
     await expect
@@ -335,7 +481,7 @@ test("two tabs deliver prompts and PNGs only to their paired conversations acros
     await expect(trigger).toBeVisible();
     await trigger.click();
     await expect(menu.getByText("No agent sessions available")).toBeVisible();
-    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard only" })).toBeChecked();
+    await expect(menu.getByRole("menuitemradio", { name: "Copy to clipboard" })).toBeChecked();
   } finally {
     await Promise.all(
       sessions.map(async ({ child, records }) => {

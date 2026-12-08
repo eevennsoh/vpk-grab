@@ -84,7 +84,7 @@ import {
   ANNOTATION_INPUT_ATTRIBUTE,
   MOVE_TOOL_KEY,
   SPACING_TOOL_KEY,
-  SPECS_TOOL_KEY,
+  STYLE_PALETTE_SHORTCUT,
   PAUSE_HOLD_KEY_CODE,
   AUTO_SCREENSHOT_TOOL_KEY,
   PROMPT_COPIED_STATUS_TEXT,
@@ -132,8 +132,9 @@ import {
 } from "../constants.js";
 import { getBoundsCenter } from "../utils/get-bounds-center.js";
 import { normalizeToolbarDefaultActionId } from "../utils/normalize-toolbar-default-action-id.js";
-import { hideFromThirdParties } from "../utils/hide-from-third-parties.js";
-import { detectCspNonce } from "../utils/detect-csp-nonce.js";
+import { createStyleElement } from "../utils/create-style-element.js";
+import { focusInOverlay } from "../utils/focus-in-overlay.js";
+import { getElementAdapter } from "./element-adapter.js";
 import { isCLikeKey } from "../utils/is-c-like-key.js";
 import { isTargetKeyCombination } from "../utils/is-target-key-combination.js";
 import {
@@ -508,6 +509,19 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         : undefined,
     );
     const isSelectionHeldByPill = () => isActivated() && Boolean(copiedPill());
+    const isStyleButtonPreview = () =>
+      Boolean(copiedPill() && inspect.specsPreviewElement() && !inspect.pinnedSpecsElement());
+
+    const dismissStyleButtonPreview = (relatedTarget: EventTarget | null = null): boolean => {
+      if (
+        !isStyleButtonPreview() ||
+        (relatedTarget instanceof Element &&
+          relatedTarget.closest("[data-react-grab-style-action], [data-react-grab-specs-panel]"))
+      )
+        return false;
+      inspect.closeSpecs();
+      return true;
+    };
 
     const isElementDetectionBlocked = () =>
       isPaused() ||
@@ -869,7 +883,10 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       if (
         !copiedPill() ||
         isEventFromOverlay(event, "data-react-grab-completion") ||
-        isEventFromOverlay(event, "data-react-grab-agent-menu")
+        isEventFromOverlay(event, "data-react-grab-agent-menu") ||
+        isEventFromOverlay(event, "data-react-grab-style-action") ||
+        isEventFromOverlay(event, "data-react-grab-specs-panel") ||
+        isEventFromOverlay(event, "data-react-grab-spec-value-menu")
       )
         return false;
       const defaultActionId = currentToolbarState()?.defaultAction ?? DEFAULT_ACTION_ID;
@@ -887,6 +904,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       )
         return false;
       labelController.dismissCompleted();
+      inspect.closeSpecs();
       if (
         !isActivated() ||
         isAnnotating() ||
@@ -896,7 +914,6 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       const isSelectionPress = event.button === 0 && event.isPrimary;
       if (isSelectionPress) {
         actions.setTouchMode(event.pointerType === "touch");
-        if (inspect.isSpecsPinLocked()) inspect.unpinSpecs();
       }
       resumeHoverAtPointer();
       // Shift is the screenshot tool, so a Shift drag goes on to take the next
@@ -910,6 +927,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
 
     const dismissCompletedPills = () => {
       labelController.dismissCompleted();
+      inspect.closeSpecs();
       blurFocusedPillPrompt();
       returnFocusToPage();
     };
@@ -917,7 +935,12 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
     const dismissPopoverOnEscape = (event: KeyboardEvent): boolean => {
       if (isKeyboardEventComposing(event)) return false;
       if (overlayDismiss.onEscape(event)) return true;
-      if (event.code !== "Escape" || hierarchyMenuPosition() === null) return false;
+      if (event.code !== "Escape") return false;
+      if (dismissStyleButtonPreview()) {
+        consumeEscape(event);
+        return true;
+      }
+      if (hierarchyMenuPosition() === null) return false;
       event.preventDefault();
       event.stopImmediatePropagation();
       clearKeyboardNavigation();
@@ -927,12 +950,18 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
 
     const dismissCompletedLabelsOnEscape = (event: KeyboardEvent): boolean => {
       if (event.code !== "Escape" || isKeyboardEventComposing(event) || !copiedPill()) return false;
-      if (!isActivated() && !isHoldingKeys() && !isCopying() && !isPillPromptEvent(event)) {
+      if (
+        !isActivated() &&
+        !isHoldingKeys() &&
+        !isCopying() &&
+        !isPillPromptEvent(event) &&
+        !isEventFromOverlay(event, "data-react-grab-specs-panel")
+      ) {
         labelController.dismissCompleted();
+        inspect.closeSpecs();
         return false;
       }
       dismissCompletedPills();
-      if (inspect.isSpecsPinLocked()) inspect.unpinSpecs();
       resumeHoverAtPointer();
       return !isDragging();
     };
@@ -1980,53 +2009,39 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       ),
     );
 
-    let cursorStyleElement: HTMLStyleElement | null = null;
+    const toolCursor = createMemo(() => {
+      if (IS_DEMO || isPaused()) return null;
+      if (isCopying()) return "progress";
+      if (isScreenshotMode()) return SCREENSHOT_TOOL_CURSOR;
+      return isActivated() && !isPromptMode()
+        ? getAnnotationToolCursor(inspect.annotationTool())
+        : null;
+    });
 
-    const setCursorOverride = (cursor: string | null) => {
-      if (IS_DEMO) return;
-      if (cursor) {
-        if (!cursorStyleElement) {
-          cursorStyleElement = document.createElement("style");
-          cursorStyleElement.setAttribute("data-react-grab-cursor", "");
-          const nonce = detectCspNonce();
-          if (nonce) cursorStyleElement.nonce = nonce;
-          hideFromThirdParties(cursorStyleElement);
-          document.head.appendChild(cursorStyleElement);
-        }
-        cursorStyleElement.textContent = `* { cursor: ${cursor} !important; }`;
-      } else if (cursorStyleElement) {
-        cursorStyleElement.remove();
-        cursorStyleElement = null;
-      }
-    };
-
-    createEffect(
-      on(
-        () =>
-          [
-            isActivated(),
-            isCopying(),
-            isPromptMode(),
-            inspect.annotationTool(),
-            inspect.editCursor(),
-            isScreenshotMode(),
-            isPaused(),
-          ] as const,
-        ([activated, copying, promptMode, annotationTool, , screenshotMode, paused]) => {
-          if (paused) {
-            setCursorOverride(null);
-          } else if (copying) {
-            setCursorOverride("progress");
-          } else if (screenshotMode) {
-            setCursorOverride(SCREENSHOT_TOOL_CURSOR);
-          } else if (activated && !promptMode) {
-            setCursorOverride(getAnnotationToolCursor(annotationTool));
-          } else {
-            setCursorOverride(null);
+    const registerCursorDocument = (cursorDocument: Document) =>
+      createRoot((disposeCursor) => {
+        let cursorStyleElement: HTMLStyleElement | undefined;
+        createEffect(() => {
+          const cursor = toolCursor();
+          if (!cursor) {
+            cursorStyleElement?.remove();
+            cursorStyleElement = undefined;
+          } else if (cursorDocument.head) {
+            const rule = `* { cursor: ${cursor} !important; }`;
+            if (cursorStyleElement) cursorStyleElement.textContent = rule;
+            else
+              cursorStyleElement = createStyleElement(
+                "data-react-grab-cursor",
+                rule,
+                cursorDocument,
+              );
           }
-        },
-      ),
-    );
+        });
+        onCleanup(() => cursorStyleElement?.remove());
+        return disposeCursor;
+      });
+
+    onCleanup(registerCursorDocument(document));
 
     const activateRenderer = () => {
       const wasInHoldingState = isHoldingKeys();
@@ -2069,6 +2084,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       batch(() => {
         setIsPauseKeyHeld(false);
         actions.deactivate();
+        inspect.closeSpecs();
       });
       dismissToolbarMenu();
       stopShiftMultiSelecting();
@@ -2819,6 +2835,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
     const eventListenerManager = createEventListenerManager();
 
     const stopForwardingSameOriginFrameEvents = forwardSameOriginFrameEvents({
+      registerCursorDocument,
       shouldForwardInteraction: (event) =>
         !isPaused() &&
         (isActivated() ||
@@ -3403,7 +3420,8 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         !isActivated() &&
         !isHoldingKeys() &&
         !isCopying() &&
-        !isPillPromptEvent(event)
+        !isPillPromptEvent(event) &&
+        !isEventFromOverlay(event, "data-react-grab-specs-panel")
       ) {
         dismissCompletedLabelsOnEscape(event);
         return;
@@ -3420,10 +3438,14 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         event.stopImmediatePropagation();
         return;
       }
-      if (event.key === "Escape" && inspect.isSpecsPinLocked()) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        inspect.unpinSpecs();
+      if (
+        event.key === "Escape" &&
+        (inspect.pinnedSpecsElement() || inspect.specsPreviewElement()) &&
+        specsElement() !== null
+      ) {
+        consumeEscape(event);
+        inspect.closeSpecs();
+        resumeHoverAtPointer();
         return;
       }
       const canHandleEditShortcut =
@@ -3455,7 +3477,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       // Bare keys pick the toolbar's tools up and put them down, as in a
       // design tool, so a frozen hover state never needs a trip to the
       // toolbar. V only means something once there is a drawing to move,
-      // and Specs, Spacing and Screenshot only while Grab, which they serve,
+      // and Style, Spacing and Screenshot only while Grab, which they serve,
       // is in hand. Under Pen, Rectangle and Text the number keys pick the
       // color instead.
       if (canHandleEditShortcut && isBareKeyPress(event)) {
@@ -3470,7 +3492,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
             return true;
           }
           switch (pressedKey) {
-            case SPECS_TOOL_KEY:
+            case STYLE_PALETTE_SHORTCUT:
               if (isAnnotating()) return false;
               inspect.toggleSpecs();
               return true;
@@ -3878,9 +3900,14 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         ) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          if (inspect.isSpecsPinLocked()) inspect.unpinSpecs();
+          if (inspect.isSpecsPinLocked()) {
+            inspect.closeSpecs();
+            resumeHoverAtPointer();
+          }
           return;
         }
+
+        if (!inspect.pinnedSpecsElement()) inspect.openSpecsPreview(null);
 
         if (isAnnotating()) {
           inspect.handlePointerDown(event);
@@ -4275,7 +4302,6 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       collectCleanupError(unfreezeGlobalInteractions, cleanupErrors);
       collectCleanupError(() => restoreHostBodyStyle("userSelect"), cleanupErrors);
       collectCleanupError(() => restoreHostBodyStyle("touchAction"), cleanupErrors);
-      collectCleanupError(() => setCursorOverride(null), cleanupErrors);
       collectCleanupError(keyboardClaimer.restore, cleanupErrors);
       collectCleanupError(() => setScopeContainer(null), cleanupErrors);
       throwCollectedErrors(cleanupErrors, "Disposing React Grab failed");
@@ -4325,6 +4351,59 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       return element && isElementConnected(element) ? element : null;
     });
 
+    const styleTarget = createMemo(() => {
+      if (
+        !isEnabled() ||
+        isPaused() ||
+        isAnnotating() ||
+        isPromptMode() ||
+        isCopying() ||
+        isDragging()
+      )
+        return null;
+      void viewportVersion();
+      const pill = copiedPill();
+      const element = pill ? pill.element : inspectElement();
+      return isElementConnected(element) && !getElementAdapter(element) ? element : null;
+    });
+
+    const specsElement = createMemo(() => {
+      if (!isEnabled() || isPaused() || isAnnotating() || isPromptMode() || isCopying())
+        return null;
+      const pinned = inspect.pinnedSpecsElement();
+      if (pinned) {
+        void viewportVersion();
+        return isElementConnected(pinned) ? pinned : null;
+      }
+      const preview = inspect.specsPreviewElement();
+      if (preview !== null) return styleTarget() === preview ? preview : null;
+      return inspect.isSpecsEnabled() && isRendererActive() ? styleTarget() : null;
+    });
+
+    const [shouldAnchorStylePanel, setShouldAnchorStylePanel] = createSignal(false);
+
+    const openStylePreview = (element: Element) =>
+      batch(() => {
+        setShouldAnchorStylePanel(true);
+        inspect.openSpecsPreview(element);
+      });
+
+    const openStyleEditor = (element: Element, anchorToStyleButton = true) => {
+      setShouldAnchorStylePanel(anchorToStyleButton);
+      if (inspect.pinnedSpecsElement() === element && inspect.isSpecsPinLocked()) return;
+      batch(() => {
+        inspect.openSpecsPreview(null);
+        inspect.lockSpecsPin(element);
+      });
+      queueMicrotask(() => {
+        if (specsElement() !== element) return;
+        focusInOverlay(
+          rendererHost.shadowRoot?.querySelector<HTMLElement>("[data-react-grab-specs-panel]"),
+          { preventScroll: true },
+        );
+      });
+    };
+
     // Reaching for the specs panel would normally move the hover off the
     // element it describes. Holding Shift pins the panel to that element, so
     // the pointer can travel to the panel and switch properties off and on.
@@ -4336,16 +4415,19 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
             inspect.releaseSpecsPin();
             return;
           }
-          if (!inspect.isSpecsEnabled() || isPromptMode() || isDragging()) return;
-          const element = inspectElement();
-          if (element)
+          if (inspect.pinnedSpecsElement() || isDragging()) return;
+          const element = specsElement();
+          if (element) {
+            if (inspect.specsPreviewElement() === null) setShouldAnchorStylePanel(false);
             inspect.pinSpecs(
               element,
+              pointer(),
               isPositionInsideElement(
                 getPointerPosition(),
                 rendererHost.shadowRoot?.querySelector("[data-react-grab-specs-panel]"),
               ),
             );
+          }
         },
         { defer: true },
       ),
@@ -4372,9 +4454,15 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
     );
 
     createEffect(() => {
-      if (isPaused() || inspectElement() !== null) return;
-      if (inspect.pinnedSpecsElement() !== null) inspect.unpinSpecs();
-      if (inspect.measureAnchorElement() !== null) inspect.stopMeasuring();
+      if (isPaused()) return;
+      if (
+        (inspect.pinnedSpecsElement() || inspect.specsPreviewElement()) &&
+        specsElement() === null
+      ) {
+        inspect.closeSpecs();
+      }
+      if (inspect.measureAnchorElement() !== null && inspectElement() === null)
+        inspect.stopMeasuring();
     });
 
     // Overrides stay on the page after the overlay is put away, so the count
@@ -4423,11 +4511,24 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         actions.setWasActivatedByToggle(true);
         activateRenderer();
       }
-      if (!inspect.isSpecsEnabled()) inspect.toggleSpecs();
-      inspect.lockSpecsPin(element);
+      if (isAnnotating()) selectGrabTool();
+      openStyleEditor(element, false);
     };
 
     const inspectRendererState: InspectRendererState = {
+      specsElement,
+      specsComponentName: () => {
+        const element = specsElement();
+        const pill = copiedPill();
+        if (element && pill?.element === element) return pill.componentName;
+        return element === effectiveElement() ? resolvedComponentName() : undefined;
+      },
+      isStyleOpen: () => specsElement() !== null && specsElement() === styleTarget(),
+      shouldAnchorStylePanel: () =>
+        shouldAnchorStylePanel() &&
+        Boolean(inspect.pinnedSpecsElement() || inspect.specsPreviewElement()),
+      isStyleButtonPreview,
+      stylePillId: () => (styleTarget() ? copiedPill()?.id : undefined),
       isSpecsEnabled: inspect.isSpecsEnabled,
       isRedlinesEnabled: inspect.isRedlinesEnabled,
       isAutoScreenshotEnabled: inspect.isAutoScreenshotEnabled,
@@ -4453,6 +4554,7 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       getPreviewAnnotationText: inspect.getPreviewText,
       annotationTransformLabel: inspect.transformLabel,
       isSpecsPinned: () => inspect.pinnedSpecsElement() !== null,
+      pinnedSpecsCursor: inspect.pinnedSpecsCursor,
       isSpecsPinLocked: inspect.isSpecsPinLocked,
       styleOverridesVersion: inspect.styleOverridesVersion,
       styleChangeCount,
@@ -4473,6 +4575,18 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
       onToggleChangesMenu: () => handleToggleChangesMenu(),
       onDismissChangesMenu: () => dismissChangesMenu(),
       onConfigureStyleChanges: (element) => configureStyleChanges(element),
+      onOpenStyle: () => {
+        const element = styleTarget();
+        if (!element) return;
+        if (inspect.pinnedSpecsElement() === element) inspect.unpinSpecs();
+        else openStyleEditor(element);
+      },
+      onPreviewStyle: () => {
+        if (inspect.pinnedSpecsElement() || isAnyPopoverOpen()) return;
+        const element = styleTarget();
+        if (element) openStylePreview(element);
+      },
+      onLeaveStylePreview: dismissStyleButtonPreview,
       onToggleSpecs: inspect.toggleSpecs,
       onToggleRedlines: inspect.toggleRedlines,
       onToggleAutoScreenshot: inspect.toggleAutoScreenshot,

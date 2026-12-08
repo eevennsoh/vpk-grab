@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, type ReactGrabPageObject } from "./fixtures.js";
 import { Z_INDEX_OVERLAY } from "./constants.js";
-import { getCenter, switchOnSpecs } from "./specs-panel-fixture.js";
+import { enableStylePreview, getCenter, openStylePalette } from "./specs-panel-fixture.js";
 
 const LIVE_LABEL_SELECTOR =
   "[data-react-grab-selection-label]:not([data-react-grab-label-instance])";
@@ -299,15 +299,17 @@ test.describe("Hover label beside a Copied pill", () => {
     reactGrab,
     page,
   }) => {
-    await switchOnSpecs(page);
     await clickAt(reactGrab, page, INNER_BLOCK_POINT);
     const specsTag = page.locator("[data-react-grab-specs-header] > span").first();
+    await openStylePalette(page);
     await expect(specsTag).toHaveText("<section>");
     await moveTo(page, OUTER_BLOCK_POINT);
     await expect(getLiveLabels(reactGrab)).toHaveCount(0);
     await expect(specsTag).toHaveText("<section>");
     await page.keyboard.press("Escape");
     await expectLiveLabelFor(reactGrab, "div");
+    await expect(specsTag).toHaveCount(0);
+    await enableStylePreview(page);
     await expect(specsTag).toHaveText("<div>");
   });
 

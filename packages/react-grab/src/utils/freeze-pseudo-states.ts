@@ -78,10 +78,32 @@ interface InlineStyleProperty {
   priority: string;
 }
 
-const frozenHoverElements = new Map<HTMLElement, Map<string, InlineStyleProperty>>();
-const frozenFocusElements = new Map<HTMLElement, Map<string, InlineStyleProperty>>();
+const frozenHoverElements = new Map<HTMLElement, FrozenPseudoState>();
+const frozenFocusElements = new Map<HTMLElement, FrozenPseudoState>();
 const registeredDocuments = new Set<Document>();
 let isFreezeApplied = false;
+
+export const getOriginalPseudoStyleValue = (
+  element: Element,
+  property: string,
+): string | undefined => {
+  if (!isHtmlElement(element)) return undefined;
+  const hoverState = frozenHoverElements.get(element);
+  const focusState = frozenFocusElements.get(element);
+  const frozenValue =
+    focusState?.frozenPropertyValues.get(property) ??
+    hoverState?.frozenPropertyValues.get(property);
+  if (
+    frozenValue === undefined ||
+    element.style.getPropertyValue(property) !== frozenValue ||
+    element.style.getPropertyPriority(property) !== "important"
+  )
+    return undefined;
+  return (
+    hoverState?.originalPropertyValues.get(property)?.value ??
+    focusState?.originalPropertyValues.get(property)?.value
+  );
+};
 
 const stopEvent = (event: Event): void => {
   event.stopImmediatePropagation();
@@ -202,21 +224,21 @@ const collectFocusedElements = (): HTMLElement[] => {
 
 const applyFrozenStates = (
   states: FrozenPseudoState[],
-  storageMap: Map<HTMLElement, Map<string, InlineStyleProperty>>,
+  storageMap: Map<HTMLElement, FrozenPseudoState>,
 ): void => {
-  for (const { element, frozenPropertyValues, originalPropertyValues } of states) {
-    storageMap.set(element, originalPropertyValues);
+  for (const state of states) {
+    const { element, frozenPropertyValues } = state;
+    storageMap.set(element, state);
     for (const [property, value] of frozenPropertyValues) {
       element.style.setProperty(property, value, "important");
+      frozenPropertyValues.set(property, element.style.getPropertyValue(property));
     }
   }
 };
 
-const restoreFrozenStates = (
-  storageMap: Map<HTMLElement, Map<string, InlineStyleProperty>>,
-): unknown[] => {
+const restoreFrozenStates = (storageMap: Map<HTMLElement, FrozenPseudoState>): unknown[] => {
   const cleanupErrors: unknown[] = [];
-  for (const [element, originalPropertyValues] of storageMap) {
+  for (const [element, { originalPropertyValues }] of storageMap) {
     for (const [property, originalProperty] of originalPropertyValues) {
       try {
         if (originalProperty.value) {

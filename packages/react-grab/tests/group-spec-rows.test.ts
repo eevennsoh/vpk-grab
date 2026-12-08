@@ -24,57 +24,44 @@ const createSections = (): ElementSpecSection[] => [
 const properties = (rows: ElementSpecRow[]) => rows.map((specRow) => specRow.property);
 
 describe("groupSpecRows", () => {
-  it("gathers applied rows at the top in section order", () => {
+  it("returns only applied rows in section order", () => {
     const grouped = groupSpecRows(createSections(), null);
-    expect(properties(grouped.appliedRows)).toEqual(["background-color", "padding", "display"]);
-    expect(grouped.sections.map((section) => section.title)).toEqual(["Appearance", "Spacing"]);
-    expect(properties(grouped.sections[1].rows)).toEqual(["margin"]);
-  });
-
-  it("drops a section with nothing left in it", () => {
-    const grouped = groupSpecRows(createSections(), null);
-    expect(grouped.sections.find((section) => section.title === "Layout")).toBeUndefined();
+    expect(properties(grouped)).toEqual(["background-color", "padding", "display"]);
   });
 
   it("keeps a row switched off among the applied rows", () => {
     const sections = createSections();
-    sections[1].rows[1] = row("padding", "Spacing", false, {
+    sections[1].rows[1] = row("padding", "Spacing", true, {
       isOff: true,
       value: null,
       token: null,
     });
-    expect(properties(groupSpecRows(sections, null).appliedRows)).toContain("padding");
+    expect(properties(groupSpecRows(sections, null))).toContain("padding");
   });
 
-  it("puts any overridden row among the applied rows", () => {
+  it("omits overridden rows that were not originally applied", () => {
     const sections = createSections();
     sections[1].rows[0] = row("margin", "Spacing", false, {
       isOff: false,
       value: "4px",
       token: null,
     });
-    expect(properties(groupSpecRows(sections, null).appliedRows)).toEqual([
+    expect(properties(groupSpecRows(sections, null))).toEqual([
       "background-color",
-      "margin",
       "padding",
       "display",
     ]);
   });
 
-  it("holds the frozen applied group while an edited lower row stays put", () => {
+  it("keeps the original order and membership while pinned", () => {
     const sections = createSections();
-    sections[1].rows[0] = row("margin", "Spacing", false, {
-      isOff: false,
-      value: "4px",
-      token: null,
-    });
-    const grouped = groupSpecRows(sections, ["background-color", "padding", "display"]);
-    expect(properties(grouped.appliedRows)).toEqual(["background-color", "padding", "display"]);
-    expect(properties(grouped.sections[1].rows)).toEqual(["margin"]);
+    sections[1].rows[0] = row("margin", "Spacing", true);
+    const grouped = groupSpecRows(sections, ["padding", "display", "background-color"]);
+    expect(properties(grouped)).toEqual(["padding", "display", "background-color"]);
   });
 
   it("skips frozen properties the element no longer lists", () => {
     const grouped = groupSpecRows(createSections(), ["gap", "padding"]);
-    expect(properties(grouped.appliedRows)).toEqual(["padding"]);
+    expect(properties(grouped)).toEqual(["padding"]);
   });
 });

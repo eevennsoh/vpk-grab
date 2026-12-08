@@ -11,6 +11,7 @@ import {
   PAN_TOOL_ALT_ICON_PATHS,
   PAN_TOOL_ICON_PATHS,
   PHOTO_CAMERA_ICON_PATHS,
+  ROTATE_RIGHT_ICON_PATHS,
   STYLUS_ICON_PATHS,
   TITLE_ICON_PATHS,
 } from "./material-icon-paths.js";
@@ -343,8 +344,6 @@ export const SHIFT_SELECTION_LABEL_FALLBACK_ANCHOR_RATIO = 0;
 // Demo driver (react-grab/demo). The pointer artwork is 19×26 with its tip near
 // the top-left, so the cursor element is offset by these so the tip — not the
 // bounding box — lands on the animation target.
-export const DEMO_CURSOR_TIP_X_PX = 5;
-export const DEMO_CURSOR_TIP_Y_PX = 4;
 export const DEMO_CURSOR_FADE_MS = 300;
 export const DEMO_CLICK_PULSE_MS = 220;
 export const DEMO_CLICK_PULSE_MIN_SCALE = 0.8;
@@ -484,13 +483,17 @@ export const REDLINE_SIBLING_SEARCH_RADIUS = 60;
 export const SPECS_PANEL_WIDTH_PX = 272;
 export const SPECS_RATIO_CHANGE_THRESHOLD_PX = 0.5;
 export const SPECS_CONTROL_ICON_SIZE_PX = 12;
+export const SPECS_RATIO_CONTROL_OFFSET_PX = 80;
+export const SPECS_RATIO_CONTROL_SPACE_PX = 36;
+export const SPECS_RATIO_CONTROL_HIT_PADDING_PX = 2;
+export const SPECS_RATIO_CONNECTOR_WIDTH_PX = 18;
+export const SPECS_RATIO_CONNECTOR_GAP_PX = 4;
 export const SPECS_HEADER_HEIGHT_PX = 44;
-export const SPECS_SECTION_TITLE_HEIGHT_PX = 24;
-export const SPECS_SEPARATOR_HEIGHT_PX = 9;
+export const SPECS_SECTION_TITLE_HEIGHT_PX = 26;
 export const SPECS_ROW_HEIGHT_PX = 20;
-export const SPECS_TOKEN_HEIGHT_PX = 14;
 export const SPECS_FOOTER_HEIGHT_PX = 27;
 export const SPECS_PANEL_MARGIN_PX = 12;
+export const SPECS_PANEL_CURSOR_GAP_PX = 12;
 export const SPECS_PANEL_FALLBACK_HEIGHT_PX = 420;
 export const SPECS_VALUE_MAX_LENGTH = 44;
 export const SPECS_INPUT_ATTRIBUTE = "data-react-grab-specs-input";
@@ -540,7 +543,9 @@ export const ANNOTATION_RESIZE_CURSORS: readonly string[] = [
 ];
 export const EDIT_HISTORY_MAX_ENTRIES = 100;
 export const MOVE_TOOL_KEY = "v";
-export const SPECS_TOOL_KEY = "1";
+export const STYLE_PALETTE_SHORTCUT = "1";
+export const STYLE_ACTION_SIZE_PX = 28;
+export const STYLE_ACTION_GAP_PX = 6;
 export const SPACING_TOOL_KEY = "2";
 export const AUTO_SCREENSHOT_TOOL_KEY = "3";
 export const PAUSE_HOLD_KEY_CODE = "Space";
@@ -581,12 +586,14 @@ export const TOOL_CYCLE_VERTICAL_ARROW_LABELS: Readonly<Record<ToolCycleDirectio
   backward: "↑",
 };
 // Leaned a quarter-turn left of upright so the arrow reads as a pointer; its
-// tip then lands at (7, 7) on the cursor's 24px grid.
+// tip then lands at (8, 8) on the cursor's 24px grid.
+export const GRAB_CURSOR_HOTSPOT_PX = { x: 8, y: 8 };
+export const GRAB_CURSOR_ROTATION_DEG = -45;
 export const GRAB_TOOL_CURSOR = createSvgCursor(
   NAVIGATION_ICON_PATHS.filled,
-  { x: 7, y: 7 },
+  GRAB_CURSOR_HOTSPOT_PX,
   "pointer",
-  -45,
+  GRAB_CURSOR_ROTATION_DEG,
 );
 export const PEN_TOOL_CURSOR = createSvgCursor(
   STYLUS_ICON_PATHS.filled,
@@ -604,17 +611,13 @@ export const MOVE_TOOL_PRESSED_CURSOR = createSvgCursor(
   { x: 12, y: 12 },
   "grabbing",
 );
-// A quarter arc with an arrowhead at each end, drawn in the Material icon grid
-// for the top-right corner and turned for the others.
-const ROTATE_CURSOR_PATH =
-  "M240-690A450 450 0 0 1 690-240L770-240L640-100L510-240L590-240A350 350 0 0 0 240-590L240-510L100-640L240-770Z";
 const ROTATE_CURSOR_DIRECTION_COUNT = 8;
 // Indexed by the corner's direction in 45° steps clockwise from top-right.
 export const ANNOTATION_ROTATE_CURSORS: readonly string[] = Array.from(
   { length: ROTATE_CURSOR_DIRECTION_COUNT },
   (_, directionIndex) =>
     createSvgCursor(
-      ROTATE_CURSOR_PATH,
+      ROTATE_RIGHT_ICON_PATHS.filled,
       { x: 12, y: 12 },
       "crosshair",
       directionIndex * ANNOTATION_CURSOR_DIRECTION_STEP_DEG,
@@ -646,6 +649,9 @@ export const AGENT_SESSION_STORAGE_KEY = "vpk-grab.agent-session.v2";
 export const AGENT_DIRECTORY_POLL_MS = 2_000;
 export const AGENT_REQUEST_TIMEOUT_MS = 15_000;
 export const AGENT_GRAB_ID_BYTES = 16;
+export const AGENT_GRAB_DEFAULT_PROMPT = "Browser grab";
+export const AGENT_DESTINATION_ICON_SIZE_PX = 16;
+export const CLIPBOARD_DESTINATION_LABEL = "Clipboard";
 
 export const SCREENSHOT_MAX_EDGE_PX = 2000;
 export const SCREENSHOT_THUMBNAIL_SIZE_PX = 20;
@@ -653,6 +659,7 @@ export const COMPLETION_MAX_WIDTH_PX = 280;
 export const COMPLETION_WITH_THUMBNAIL_MAX_WIDTH_PX = 344;
 export const PROMPT_EDGE_FADE_PX = 12;
 export const PILL_PROMPT_MIN_WIDTH_PX = 48;
+export const PILL_PROMPT_PLACEHOLDER = "Optional context";
 export const SCREENSHOT_SIZE_READOUT_OFFSET_PX = 6;
 export const SCREENSHOT_FILE_NAME_PREFIX = "vpk-grab";
 export const SCREENSHOT_FALLBACK_BACKGROUND_COLOR = "#ffffff";
@@ -694,6 +701,8 @@ export const SPECS_BOX_SIDES: Record<string, SpecBoxSide[]> = {
   ],
 };
 
+export const COMPLETION_COPY_FEEDBACK_HOLD_MS = 1_000;
+export const COMPLETION_COPY_FEEDBACK_TRANSITION_MS = 280;
 export const COMPLETION_DISMISS_ICON_SIZE_PX = 14;
 export const COMPLETION_DISMISS_TOOLTIP_SHORTCUT = "Esc";
 export const COMPLETION_STATUS_ROW_HEIGHT_PX = 28;

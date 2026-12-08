@@ -30,7 +30,7 @@ import {
   installClipboardRecorder,
   openImageEncodingGate,
 } from "./screenshot-fixture.js";
-import { AWAY_POSITION, PINNED_PANEL_SELECTOR, switchOnSpecs } from "./specs-panel-fixture.js";
+import { AWAY_POSITION, PANEL_SELECTOR, PINNED_PANEL_SELECTOR } from "./specs-panel-fixture.js";
 
 const FIRST_TODO_SELECTOR = "[data-testid='todo-list'] li:first-child span";
 const SECOND_TODO_SELECTOR = "[data-testid='todo-list'] li:nth-child(2) span";
@@ -45,7 +45,6 @@ const DISMISS_BUTTON_SELECTOR = 'button[aria-label="Dismiss"]';
 const MORE_OPTIONS_SELECTOR = "[data-react-grab-more-options]";
 const ERROR_SELECTOR = "[data-react-grab-error]";
 const RETRY_SELECTOR = "[data-react-grab-retry]";
-const SPECS_TOGGLE_SELECTOR = '[data-react-grab-toolbar-action="inspect-specs"]';
 const SPACING_TOGGLE_SELECTOR = '[data-react-grab-toolbar-action="inspect-redlines"]';
 const MEASURE_TARGET_SELECTOR = "[data-react-grab-redline-target]";
 const CAPTURING_SELECTOR = "[data-react-grab-screenshot-capturing]";
@@ -110,10 +109,12 @@ const clickCopy = async (reactGrab: ReactGrabPageObject, page: Page, selector: s
   const clipboardWrites = await waitForClipboardWrites();
   await expect(getCompletion(reactGrab)).toContainText("Copied");
   await expect(getPillPrompt(reactGrab)).toHaveCount(1);
+  await expect(getPillPrompt(reactGrab)).toBeEnabled();
   return clipboardWrites;
 };
 
 const submitPillPrompt = async (reactGrab: ReactGrabPageObject, page: Page, prompt: string) => {
+  await expect(getPillPrompt(reactGrab)).toBeFocused();
   await page.keyboard.type(prompt);
   const waitForClipboardWrites = await reactGrab.captureNextClipboardWrites();
   await page.keyboard.press("Enter");
@@ -463,7 +464,9 @@ test.describe("Copied pill prompt", () => {
       expect(await getCopyEventCount(page)).toBe(1);
       expect(await reactGrab.isPromptModeActive()).toBe(false);
       await expect(getPillPrompt(reactGrab)).toHaveValue("");
-      await expect(getCompletion(reactGrab)).toHaveText(/^Copied$/);
+      await expect(
+        getCompletion(reactGrab).getByRole("button", { name: "Grab destination: Clipboard" }),
+      ).toBeVisible();
       expect(await isReactGrabActive(page)).toBe(true);
     });
 
@@ -493,7 +496,7 @@ test.describe("Copied pill prompt", () => {
       await page.keyboard.press("1");
 
       await expect(getPillPrompt(reactGrab)).toHaveValue("1");
-      await expect(page.locator(SPECS_TOGGLE_SELECTOR)).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator(PANEL_SELECTOR)).toHaveCount(0);
     });
 
     test("Enter during IME composition does not submit", async ({ reactGrab, page }) => {
@@ -972,7 +975,6 @@ test.describe("Copied pill prompt", () => {
 
   test("a capital letter typed with Shift does not pin Specs", async ({ reactGrab, page }) => {
     await reactGrab.activate();
-    await switchOnSpecs(page);
     await clickCopy(reactGrab, page, FIRST_TODO_SELECTOR);
     await page.keyboard.type("a");
 

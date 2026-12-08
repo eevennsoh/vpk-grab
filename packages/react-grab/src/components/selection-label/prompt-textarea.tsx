@@ -67,7 +67,7 @@ export const PromptTextarea: Component<PromptTextareaProps> = (props) => {
       aria-label={props.placeholder ?? "Optional context"}
       aria-keyshortcuts="Enter Escape"
       class={cn(
-        "text-[var(--rg-text-primary)] text-[13px] leading-4 font-medium bg-transparent border-none resize-none p-0 m-0",
+        "text-[var(--rg-text-primary)] text-[13px] leading-4 font-medium bg-transparent border-none resize-none p-0 m-0 disabled:cursor-default",
         props.isSingleLine
           ? "whitespace-pre overflow-x-auto overflow-y-hidden"
           : "wrap-break-word overflow-y-auto",
@@ -89,6 +89,7 @@ export const PromptTextarea: Component<PromptTextareaProps> = (props) => {
       placeholder={props.placeholder ?? "Add context"}
       rows={1}
       wrap={props.isSingleLine ? "off" : undefined}
+      disabled={props.disabled}
       readOnly={props.readOnly}
       onFocus={() => props.onFocus?.()}
       onBlur={() => props.onBlur?.()}

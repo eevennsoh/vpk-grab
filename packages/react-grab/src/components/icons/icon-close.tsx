@@ -1,28 +1,12 @@
 import type { Component } from "solid-js";
+import { CLOSE_SMALL_ICON_PATHS } from "../../material-icon-paths.js";
+import { MaterialIcon } from "./material-icon.js";
 
 interface IconCloseProps {
   size?: number;
   class?: string;
 }
 
-export const IconClose: Component<IconCloseProps> = (props) => {
-  const size = () => props.size ?? 12;
-
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={size()}
-      height={size()}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class={props.class}
-    >
-      <path d="M6 6l12 12" />
-      <path d="M18 6L6 18" />
-    </svg>
-  );
-};
+export const IconClose: Component<IconCloseProps> = (props) => (
+  <MaterialIcon paths={CLOSE_SMALL_ICON_PATHS} size={props.size ?? 12} class={props.class} />
+);
