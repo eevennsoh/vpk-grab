@@ -206,7 +206,7 @@ const PillPrompt: Component<PillPromptProps> = (props) => {
         class={cn(
           "col-start-1 row-start-1 min-w-0",
           props.copyFeedbackKey
-            ? "motion-safe:placeholder:text-transparent"
+            ? "motion-safe:placeholder:text-transparent motion-safe:caret-transparent"
             : "placeholder:text-[var(--rg-text-secondary)]",
           isRestoringPrompt() && "completion-prompt-placeholder",
         )}
@@ -346,8 +346,12 @@ export const CompletionView: Component<CompletionViewProps> = (props) => {
   );
   const mountedFeedbackKey = untrack(copyFeedbackKey);
   const [finishedFeedbackKey, setFinishedFeedbackKey] = createSignal<string>();
+  // With the camera on, the image lands moments after the text, so the
+  // feedback waits for it and confirms both at once.
   const showCopyFeedback = () =>
-    hasDestinationPicker() && finishedFeedbackKey() !== copyFeedbackKey();
+    hasDestinationPicker() &&
+    !props.isCapturingScreenshot &&
+    finishedFeedbackKey() !== copyFeedbackKey();
   const activeCopyFeedbackKey = () => (showCopyFeedback() ? copyFeedbackKey() : undefined);
   const isMountFeedback = () => showCopyFeedback() && copyFeedbackKey() === mountedFeedbackKey;
   let focusBeforeFeedback: Element | null = null;
