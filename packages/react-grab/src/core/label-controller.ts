@@ -273,7 +273,8 @@ export const createLabelController = (
   // The status text waits for the copy to land: until then the pill shows the
   // in-progress view, which would read that text in place of its own.
   // A text copy replaces an image in the clipboard, so the image's thumbnail
-  // goes with it.
+  // goes with it. A submitted prompt hands the keyboard back to the page, so
+  // Escape and the arrow keys act on the page rather than the kept prompt.
   const startPromptCopy = (
     instanceId: string,
     promptTarget: PromptCopyTarget,
@@ -285,6 +286,7 @@ export const createLabelController = (
       promptTarget,
       thumbnailUrl: undefined,
       isImageOnlyCopy: undefined,
+      didSubmitPrompt: copiedStatusText !== undefined || undefined,
     });
     markRetrying(instanceId);
   };

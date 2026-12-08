@@ -379,7 +379,8 @@ test.describe("Enter copies first", () => {
     await page.keyboard.type("make this blue");
     await page.keyboard.press("Enter");
     await expect.poll(() => reactGrab.getClipboardContent()).toBe(`make this blue\n${reference}`);
-    await expect(page.locator(pillPromptSelector)).toHaveCount(0);
+    await expect(page.locator(pillPromptSelector)).toHaveValue("make this blue");
+    await expect(page.locator(pillPromptSelector)).not.toBeFocused();
     await page.keyboard.press("Escape");
     await page.keyboard.press("ArrowDown");
     const nextSelection = await page.evaluate(() =>
@@ -1041,7 +1042,8 @@ test.describe("Enter and Escape review corrections", () => {
     await page.keyboard.type("context while off");
     await page.keyboard.press("Enter");
     await expect(page.locator(completionSelector)).toContainText("Copied prompt");
-    await expect(page.locator(promptSelector)).toHaveCount(0);
+    await expect(page.locator(promptSelector)).toHaveValue("context while off");
+    await expect(page.locator(promptSelector)).not.toBeFocused();
     expect(
       await page.evaluate(() => Boolean(document.activeElement?.shadowRoot?.activeElement)),
     ).toBe(false);

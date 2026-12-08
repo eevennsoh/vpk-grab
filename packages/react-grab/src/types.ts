@@ -430,6 +430,7 @@ export interface SelectionLabelInstance {
   screenshotErrorMessage?: string;
   promptTarget?: PromptCopyTarget;
   isImageOnlyCopy?: boolean;
+  didSubmitPrompt?: boolean;
 }
 
 export interface SelectionLabelInstancePatch {
@@ -441,6 +442,7 @@ export interface SelectionLabelInstancePatch {
   screenshotErrorMessage?: string;
   promptTarget?: PromptCopyTarget;
   isImageOnlyCopy?: boolean;
+  didSubmitPrompt?: boolean;
 }
 
 export interface FrozenLabelEntry {
