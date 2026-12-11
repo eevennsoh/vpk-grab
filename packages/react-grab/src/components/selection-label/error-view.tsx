@@ -6,6 +6,9 @@ import { IconRetry } from "../icons/icon-retry.jsx";
 import { Button } from "../ui/button.js";
 import { BottomSection } from "./bottom-section.js";
 
+const ACTION_LABEL_CLASS =
+  "text-[13px] leading-3.5 font-sans font-medium [text-box:trim-both_cap_alphabetic]";
+
 export const ErrorView: Component<ErrorViewProps> = (props) => {
   const { claimFocus } = createConfirmationKeyboard({
     onEnter: (event) => {
@@ -57,10 +60,8 @@ export const ErrorView: Component<ErrorViewProps> = (props) => {
                 aria-keyshortcuts="Enter"
                 onClick={props.onRetry}
               >
-                <span class="text-[var(--rg-text-primary)] text-[13px] leading-3.5 font-sans font-medium">
-                  Retry
-                </span>
-                <IconRetry size={10} aria-hidden="true" class="text-[var(--rg-text-secondary)]" />
+                <span class={ACTION_LABEL_CLASS}>Retry</span>
+                <IconRetry class="shrink-0 text-[var(--rg-text-secondary)]" />
               </Button>
             </Show>
             <Show when={props.onAcknowledge}>
@@ -70,9 +71,7 @@ export const ErrorView: Component<ErrorViewProps> = (props) => {
                 aria-keyshortcuts="Escape"
                 onClick={props.onAcknowledge}
               >
-                <span class="text-[var(--rg-text-primary)] text-[13px] leading-3.5 font-sans font-medium">
-                  Ok
-                </span>
+                <span class={ACTION_LABEL_CLASS}>Ok</span>
               </Button>
             </Show>
           </div>

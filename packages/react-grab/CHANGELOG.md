@@ -1,5 +1,12 @@
 # react-grab
 
+## 0.2.0-vpk.29
+
+### Fixed
+
+- Center the 12 × 12 px Retry icon beside its label.
+- A successful retry restores the toggled Grab session and shows the standard **Copied prompt** pill.
+
 ## 0.2.0-vpk.28
 
 ### Changed

@@ -127,23 +127,44 @@ test.describe("Copy failure feedback", () => {
     expect(snapshot?.hasRetry).toBe(true);
     expect(snapshot?.hasOk).toBe(true);
     await expect.poll(() => reactGrab.isOverlayVisible()).toBe(false);
+    const retryIcon = reactGrab
+      .getOverlayHost()
+      .getByRole("button", { name: "Retry" })
+      .locator("svg");
+    await expect(retryIcon).toHaveCSS("width", "12px");
+    await expect(retryIcon).toHaveCSS("height", "12px");
+    const centerOffset = await retryIcon.evaluate((icon) => {
+      const iconBounds = icon.getBoundingClientRect();
+      const labelBounds = icon.previousElementSibling?.getBoundingClientRect();
+      if (!labelBounds) throw new Error("Missing Retry label");
+      return iconBounds.y + iconBounds.height / 2 - (labelBounds.y + labelBounds.height / 2);
+    });
+    expect(centerOffset).toBeCloseTo(0, 1);
   });
 
-  test("Retry re-runs the copy and clears the error once it succeeds", async ({ reactGrab }) => {
+  test("Retry restores the Copied prompt and the Grab session", async ({ reactGrab, page }) => {
     await forceCopyResult(reactGrab, false);
 
     await reactGrab.activate();
-    await reactGrab.hoverUntilSelected("li");
-    await reactGrab.clickElement("li");
+    const target = "[data-testid='todo-list'] h1";
+    await reactGrab.hoverUntilSelected(target);
+    await reactGrab.clickElement(target);
     await readErrorView(reactGrab);
 
-    // The next copy attempt should succeed, so Retry clears the error.
-    await forceCopyResult(reactGrab, true);
-    await clickErrorButton(reactGrab, "data-react-grab-retry");
+    await page.evaluate(() => Reflect.deleteProperty(document, "execCommand"));
+    const waitForClipboardWrites = await reactGrab.captureNextClipboardWrites();
+    const overlay = reactGrab.getOverlayHost();
+    await overlay.getByRole("button", { name: "Retry" }).click();
+    expect((await waitForClipboardWrites())["text/plain"]).toContain("Todo List");
 
-    await expect.poll(() => isErrorViewGone(reactGrab), { timeout: 5000 }).toBe(true);
-    const instances = await reactGrab.getLabelInstancesInfo();
-    expect(instances.some((instance) => instance.status === "error")).toBe(false);
+    const completion = overlay.getByRole("status");
+    await expect(completion.locator(".completion-copied-label")).toHaveText("Copied prompt");
+    await expect(
+      completion.getByRole("button", { name: "Grab destination: Clipboard" }),
+    ).toBeVisible();
+    await expect(overlay.getByRole("alert")).toHaveCount(0);
+    expect(await reactGrab.isOverlayVisible()).toBe(true);
+    await expect(completion.getByRole("textbox")).toBeFocused();
   });
 
   test("Retry runs the full copy lifecycle so the overlay is not left stuck copying", async ({
