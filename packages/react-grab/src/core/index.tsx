@@ -1132,6 +1132,9 @@ export const init = (rawOptions?: Options): ReactGrabAPI => {
         entry.rerun();
         return;
       }
+      const shouldRestoreToggle = entry.shouldDeactivateOnFailure && current().state === "idle";
+      if (shouldRestoreToggle && isEnabled()) toggleActivate();
+
       // Route through the full copy path (not just the clipboard attempt) so a
       // recovered copy runs the same completion side effects as a first-try
       // success: clearing the copying state, resuming hover, and feedback cooldown.
